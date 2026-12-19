@@ -6,7 +6,7 @@
   "dependencies": [
     "bluetooth"
   ],
-  "documentation": "https://github.com/Vylcon/MyKlever_Ebike_HomeAssistant_",
+  "documentation": "https://github.com/Vylcon/ha-klever",
   "iot_class": "local_polling",
   "requirements": [],
   "codeowners": [

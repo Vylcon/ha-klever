@@ -29,7 +29,7 @@ Een niet-officiële custom integratie die live data van een Klever e-bike via Bl
 - De Klever-app mag de fiets niet tegelijk verbonden houden. Veel fietsen accepteren maar één BLE-verbinding tegelijk.
 
 ## Installatie via HACS
-1. HACS → Integraties → Aangepaste repositories → voeg `Vylcon/MyKlever_Ebike_HomeAssistant_` toe als Integratie.
+1. HACS → Integraties → Aangepaste repositories → voeg `Vylcon/ha-klever` toe als Integratie.
 2. Installeer "Klever e-bike" en herstart Home Assistant.
 3. Zet de fiets aan en sluit de Klever-app (één BLE-verbinding tegelijk).
 4. Home Assistant ontdekt de fiets via Bluetooth: Instellingen → Apparaten en diensten → Klever configureren.
