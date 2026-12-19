@@ -1,6 +1,6 @@
 # Klever e-bike voor Home Assistant
 
-**Versie:** 0.1.2
+**Versie:** 0.2.0
 
 Een niet-officiële custom integratie die live data van een Klever e-bike via Bluetooth Low Energy (BLE) uitleest en als sensoren in Home Assistant zet.
 
@@ -28,13 +28,12 @@ Een niet-officiële custom integratie die live data van een Klever e-bike via Bl
 - Het pairing-token van je fiets
 - De Klever-app mag de fiets niet tegelijk verbonden houden. Veel fietsen accepteren maar één BLE-verbinding tegelijk.
 
-## Installatie
-
-1. Kopieer de map `custom_components/klever/` naar de map `config/custom_components/` van Home Assistant.
-2. Vul je token in `const.py` in bij `PAIR_TOKEN`.
-3. Herstart Home Assistant.
-4. Ga naar **Instellingen → Apparaten en diensten → Integratie toevoegen** en zoek **Klever e-bike**.
-5. Vul het Bluetooth-MAC-adres van je fiets in.
+## Installatie via HACS
+1. HACS → Integraties → Aangepaste repositories → voeg `Vylcon/MyKlever_Ebike_HomeAssistant_` toe als Integratie.
+2. Installeer "Klever e-bike" en herstart Home Assistant.
+3. Zet de fiets aan en sluit de Klever-app (één BLE-verbinding tegelijk).
+4. Home Assistant ontdekt de fiets via Bluetooth: Instellingen → Apparaten en diensten → Klever configureren.
+5. Pairing-token wordt automatisch gegenereerd. Geen MAC of token in bestanden invullen.
 
 ### Logging inschakelen (bij problemen)
 
@@ -54,7 +53,7 @@ logger:
 ## Bekende beperkingen
 
 - Het protocol is via reverse engineering vastgesteld. Een firmware-update van Klever kan het laten breken.
-- Automatische herkenning (discovery) is nog niet ingebouwd. Je voegt de fiets handmatig toe via het MAC-adres.
+- Discovery via Bluetooth service UUID.
 - Het serienummer wordt intern bewaard maar niet als entiteit getoond.
 
 ## Privacy en veiligheid
