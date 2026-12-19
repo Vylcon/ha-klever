@@ -1,10 +1,21 @@
 {
   "domain": "klever",
   "name": "Klever e-bike",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "config_flow": true,
-  "dependencies": ["bluetooth"],
-  "documentation": "https://github.com/JOUW_GEBRUIKERSNAAM/klever-ha",
+  "dependencies": [
+    "bluetooth"
+  ],
+  "documentation": "https://github.com/Vylcon/MyKlever_Ebike_HomeAssistant_",
   "iot_class": "local_polling",
-  "requirements": []
+  "requirements": [],
+  "codeowners": [
+    "@Vylcon"
+  ],
+  "bluetooth": [
+    {
+      "service_uuid": "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+      "connectable": true
+    }
+  ]
 }

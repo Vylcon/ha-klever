@@ -20,7 +20,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .const import CONF_ADDRESS, DOMAIN, PAIR_TOKEN, RETRY_INTERVAL, SEEN_TIMEOUT
+from .const import CONF_ADDRESS, CONF_TOKEN, DOMAIN, RETRY_INTERVAL, SEEN_TIMEOUT
 from .klever_client import KleverBike
 
 _LOGGER = logging.getLogger(__name__)
@@ -33,7 +33,7 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.address: str = entry.data[CONF_ADDRESS]
         self.data = {}
         self.bike = KleverBike(
-            self.address, PAIR_TOKEN, self._on_data, self._on_connection_change
+            self.address, entry.data[CONF_TOKEN], self._on_data, self._on_connection_change
         )
         self._seen = asyncio.Event()
         self._task: asyncio.Task | None = None

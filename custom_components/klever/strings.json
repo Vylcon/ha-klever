@@ -3,10 +3,15 @@
     "step": {
       "user": {
         "title": "Klever e-bike toevoegen",
-        "description": "Vul het Bluetooth-MAC-adres van je fiets in, bijvoorbeeld AA:BB:CC:DD:EE:FF.",
+        "description": "Kies je fiets. Token leeg laten = automatisch nieuwe pairing.",
         "data": {
-          "address": "Bluetooth MAC-adres"
+          "address": "Bluetooth MAC-adres",
+          "token": "Pairing-token (optioneel)"
         }
+      },
+      "confirm": {
+        "title": "Klever gevonden",
+        "description": "{name} ({address}) toevoegen? Pairing gebeurt automatisch."
       }
     },
     "error": {

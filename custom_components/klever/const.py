@@ -2,16 +2,16 @@
 """Constanten voor de Klever-integratie."""
 
 DOMAIN = "klever"
-VERSION = "0.1.2"
+VERSION = "0.2.0"
 
 CONF_ADDRESS = "address"
+CONF_TOKEN = "token"
 
 SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 RX_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"
 TX_UUID = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"
 
 # Vul hier je eigen pairing-token in. Dit bestand NIET publiceren.
-PAIR_TOKEN = "VUL_HIER_JE_TOKEN_IN"
 
 NONCE0 = bytes([
     0x18, 0xB3, 0xD0, 0x7E, 0x82, 0x8D, 0xE3, 0x7B,
