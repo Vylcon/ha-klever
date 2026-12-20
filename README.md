@@ -6,6 +6,8 @@ Een niet-officiële custom integratie die live data van een Klever e-bike via Bl
 
 > Deze integratie is niet gemaakt, goedgekeurd of ondersteund door Klever. Gebruik is op eigen risico.
 
+Gebaseerd op het originele werk van [v12345vtm/MyKlever_Ebike_HomeAssistant_](https://github.com/v12345vtm/MyKlever_Ebike_HomeAssistant_), met dank voor het reverse-engineeren van het protocol. Deze fork maakt installatie makkelijker met automatische Bluetooth-discovery en token-pairing.
+
 ## Wat je krijgt
 
 | Entiteit | Omschrijving |
