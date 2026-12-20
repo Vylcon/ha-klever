@@ -25,8 +25,11 @@ Een niet-officiële custom integratie die live data van een Klever e-bike via Bl
 
 - Home Assistant 2024.4 of nieuwer (in verband met `runtime_data`)
 - Bluetooth in bereik van HA, via een ingebouwde adapter of een **ESPHome Bluetooth proxy**
-- Het pairing-token van je fiets
 - De Klever-app mag de fiets niet tegelijk verbonden houden. Veel fietsen accepteren maar één BLE-verbinding tegelijk.
+
+## Getest
+
+Getest op 20 december 2026 met een Klever N Rogue (BT firmware 1.1.0.0), Home Assistant OS op een Raspberry Pi 4, zonder ESP32-proxy. De fiets adverteert alleen in pairing-modus, niet gewoon aangezet. Zet de fiets dus in pairing-modus, dan ontdekt HA hem en werkt automatische token-pairing. Live sensoren bevestigd: batterij, assist, snelheid, motortemperatuur, cadans, trapvermogen, ritafstand en ritduur. De BT MAC op het display staat in omgekeerde bytevolgorde; HA/BlueZ ziet hem omgekeerd.
 
 ## Installatie via HACS
 1. HACS → Integraties → Aangepaste repositories → voeg `Vylcon/ha-klever` toe als Integratie.
