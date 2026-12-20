@@ -64,7 +64,7 @@ def make_frame(
 def test_parse_data():
     data = protocol.parse_data(make_frame())
     assert data == {
-        "assist": "Max",
+        "assist": "max",
         "speed": 25.3,
         "motor_temp": 21,
         "battery": 87,
@@ -77,10 +77,10 @@ def test_parse_data():
 
 
 def test_parse_data_assist_levels():
-    assert protocol.parse_data(make_frame(assist=0))["assist"] == "N (Uit)"
-    assert protocol.parse_data(make_frame(assist=1))["assist"] == "Eco"
-    assert protocol.parse_data(make_frame(assist=2))["assist"] == "Tour"
-    assert protocol.parse_data(make_frame(assist=9))["assist"] == "Onbekend"
+    assert protocol.parse_data(make_frame(assist=0))["assist"] == "off"
+    assert protocol.parse_data(make_frame(assist=1))["assist"] == "eco"
+    assert protocol.parse_data(make_frame(assist=2))["assist"] == "tour"
+    assert protocol.parse_data(make_frame(assist=9))["assist"] == "unknown"
 
 
 def test_parse_data_too_short():
@@ -420,7 +420,7 @@ def test_translation_keys_match_sensor_keys():
         assert set(data["entity"]["sensor"]) == set(keys), rel
         assert set(data["entity"]["binary_sensor"]) == {"connected"}, rel
         states = data["entity"]["sensor"]["assist"]["state"]
-        assert set(states) == {"N (Uit)", "Eco", "Tour", "Max", "Onbekend"}, rel
+        assert set(states) == {"off", "eco", "tour", "max", "unknown"}, rel
 
 
 def test_token_rejects_non_ascii_digits():

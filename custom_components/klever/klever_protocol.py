@@ -10,7 +10,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from .const import KEY0, NONCE0
 
-ASSIST_NAMES = ("N (Uit)", "Eco", "Tour", "Max")
+ASSIST_NAMES = ("off", "eco", "tour", "max")
 
 DATA_REQUEST = bytes([0xC9, 0x03, 0x00, 0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09])
 BIKE_INFO_REQUEST = bytes([0xC0, 0x01])
@@ -82,7 +82,7 @@ def parse_data(d: bytes) -> dict:
         raise ValueError("Dataframe te kort of geen bytes")
     assist = d[0]
     data = {
-        "assist": ASSIST_NAMES[assist] if assist < len(ASSIST_NAMES) else "Onbekend",
+        "assist": ASSIST_NAMES[assist] if assist < len(ASSIST_NAMES) else "unknown",
         "speed": int.from_bytes(d[1:3], "little") / 10,
         "motor_temp": d[3],
         # Clamp: a glitch byte must not show 255% in HA / statistics.

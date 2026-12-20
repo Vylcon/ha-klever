@@ -41,11 +41,11 @@
       "assist": {
         "name": "Assist",
         "state": {
-          "N (Uit)": "Off",
-          "Eco": "Eco",
-          "Tour": "Tour",
-          "Max": "Max",
-          "Onbekend": "Unknown"
+          "off": "Off",
+          "eco": "Eco",
+          "tour": "Tour",
+          "max": "Max",
+          "unknown": "Unknown"
         }
       },
       "speed": {

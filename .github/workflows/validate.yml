@@ -52,3 +52,7 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
+          # Repository settings, not code: enable Issues and add topics
+          # (e.g. home-assistant, hacs, klever, ebike) in the GitHub repo
+          # settings, then remove this ignore before default-store submission.
+          ignore: issues topics

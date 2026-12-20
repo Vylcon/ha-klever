@@ -4,6 +4,11 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.13] - 2026-12-20
+
+### Fixed
+- CI green: assist states are now lowercase translation keys (`off`/`eco`/`tour`/`max`/`unknown`, displayed translated) so hassfest accepts the translations; added MIT LICENSE; HACS action ignores the repository-settings checks (issues/topics) until they are enabled in GitHub settings.
+
 ## [0.3.12] - 2026-12-20
 
 ### Fixed / hardened

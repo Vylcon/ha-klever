@@ -1,6 +1,6 @@
 # Klever e-bike for Home Assistant
 
-**Version:** 0.3.12
+**Version:** 0.3.13
 
 An unofficial custom integration that reads live data from a Klever e-bike over Bluetooth Low Energy (BLE) and exposes it as sensors in Home Assistant.
 
@@ -452,7 +452,7 @@ template:
           {{ is_state('binary_sensor.klever_e_bike_verbonden', 'on') }}
         state: >
           {% set assist = states('sensor.klever_e_bike_assist') %}
-          {% set base = {'N (Uit)': 100, 'Eco': 90, 'Tour': 65, 'Max': 35}.get(assist, 50) %}
+          {% set base = {'off': 100, 'eco': 90, 'tour': 65, 'max': 35}.get(assist, 50) %}
           {% set pedal = states('sensor.klever_e_bike_trapvermogen') | float(0) %}
           {% set bonus = [pedal / 20, 10] | min %}
           {{ [base + bonus, 100] | min | round(0) }}

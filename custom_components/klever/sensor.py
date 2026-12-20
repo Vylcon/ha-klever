@@ -32,7 +32,7 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
         name="Assist",
         icon="mdi:bike",
         device_class=SensorDeviceClass.ENUM,
-        options=["N (Uit)", "Eco", "Tour", "Max", "Onbekend"],
+        options=["off", "eco", "tour", "max", "unknown"],
     ),
     SensorEntityDescription(
         key="speed",
