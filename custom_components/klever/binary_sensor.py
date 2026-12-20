@@ -26,6 +26,7 @@ async def async_setup_entry(
 class KleverConnectedSensor(CoordinatorEntity[KleverCoordinator], BinarySensorEntity):
     _attr_has_entity_name = True
     _attr_name = "Verbonden"
+    _attr_translation_key = "connected"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 
     def __init__(self, coordinator: KleverCoordinator, entry: ConfigEntry) -> None:

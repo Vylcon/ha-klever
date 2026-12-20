@@ -28,6 +28,7 @@ from .coordinator import KleverCoordinator
 SENSORS: tuple[SensorEntityDescription, ...] = (
     SensorEntityDescription(
         key="assist",
+        translation_key="assist",
         name="Assist",
         icon="mdi:bike",
         device_class=SensorDeviceClass.ENUM,
@@ -35,6 +36,7 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
     ),
     SensorEntityDescription(
         key="speed",
+        translation_key="speed",
         name="Snelheid",
         icon="mdi:speedometer",
         device_class=SensorDeviceClass.SPEED,
@@ -44,6 +46,7 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
     ),
     SensorEntityDescription(
         key="motor_temp",
+        translation_key="motor_temp",
         name="Motortemperatuur",
         icon="mdi:thermometer",
         device_class=SensorDeviceClass.TEMPERATURE,
@@ -52,6 +55,7 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
     ),
     SensorEntityDescription(
         key="battery",
+        translation_key="battery",
         name="Batterij",
         icon="mdi:battery",
         device_class=SensorDeviceClass.BATTERY,
@@ -60,12 +64,14 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
     ),
     SensorEntityDescription(
         key="recuperation",
+        translation_key="recuperation",
         name="Recuperatie",
         icon="mdi:battery-charging",
         state_class=SensorStateClass.MEASUREMENT,
     ),
     SensorEntityDescription(
         key="pedal_power",
+        translation_key="pedal_power",
         name="Trapvermogen",
         icon="mdi:lightning-bolt",
         device_class=SensorDeviceClass.POWER,
@@ -74,6 +80,7 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
     ),
     SensorEntityDescription(
         key="cadence",
+        translation_key="cadence",
         name="Cadans",
         icon="mdi:rotate-right",
         native_unit_of_measurement="rpm",
@@ -83,6 +90,7 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
         # Ritafstand: resets on a new trip, hence total_increasing so
         # long-term statistics handle the resets correctly.
         key="distance_km",
+        translation_key="distance_km",
         name="Ritafstand",
         icon="mdi:map-marker-distance",
         device_class=SensorDeviceClass.DISTANCE,
@@ -92,6 +100,7 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
     ),
     SensorEntityDescription(
         key="trip_time_s",
+        translation_key="trip_time_s",
         name="Ritduur",
         icon="mdi:timer-outline",
         device_class=SensorDeviceClass.DURATION,
@@ -103,6 +112,7 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
         # reports trip distance). Persisted across restarts; keeps its
         # last value while the bike is disconnected.
         key="total_distance_km",
+        translation_key="total_distance_km",
         name="Totale afstand",
         icon="mdi:counter",
         device_class=SensorDeviceClass.DISTANCE,

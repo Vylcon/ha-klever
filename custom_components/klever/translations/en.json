@@ -35,5 +35,51 @@
     "abort": {
       "already_configured": "This bike is already added"
     }
+  },
+  "entity": {
+    "sensor": {
+      "assist": {
+        "name": "Assist",
+        "state": {
+          "N (Uit)": "Off",
+          "Eco": "Eco",
+          "Tour": "Tour",
+          "Max": "Max",
+          "Onbekend": "Unknown"
+        }
+      },
+      "speed": {
+        "name": "Speed"
+      },
+      "motor_temp": {
+        "name": "Motor temperature"
+      },
+      "battery": {
+        "name": "Battery"
+      },
+      "recuperation": {
+        "name": "Recuperation"
+      },
+      "pedal_power": {
+        "name": "Pedal power"
+      },
+      "cadence": {
+        "name": "Cadence"
+      },
+      "distance_km": {
+        "name": "Trip distance"
+      },
+      "trip_time_s": {
+        "name": "Trip time"
+      },
+      "total_distance_km": {
+        "name": "Total distance"
+      }
+    },
+    "binary_sensor": {
+      "connected": {
+        "name": "Connected"
+      }
+    }
   }
 }

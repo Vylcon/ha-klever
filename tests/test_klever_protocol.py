@@ -406,3 +406,18 @@ def test_is_klever_discovery_match():
     assert cf._is_klever(by_name)
     assert not cf._is_klever(other)
     assert cf._token_selector().config.type == "password"
+
+
+def test_translation_keys_match_sensor_keys():
+    import json
+    import re
+
+    sensor_src = (PKG_DIR / "sensor.py").read_text()
+    keys = re.findall(r'translation_key="([a-z_]+)"', sensor_src)
+    assert len(keys) == 10
+    for rel in ("strings.json", "translations/en.json", "translations/nl.json"):
+        data = json.loads((PKG_DIR / rel).read_text())
+        assert set(data["entity"]["sensor"]) == set(keys), rel
+        assert set(data["entity"]["binary_sensor"]) == {"connected"}, rel
+        states = data["entity"]["sensor"]["assist"]["state"]
+        assert set(states) == {"N (Uit)", "Eco", "Tour", "Max", "Onbekend"}, rel

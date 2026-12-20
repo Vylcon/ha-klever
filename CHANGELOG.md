@@ -4,6 +4,11 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.6] - 2026-12-20
+
+### Fixed / hardened
+- Entity names are now translatable (translation_key on all sensors and the connected binary sensor, English + Dutch entity/state translations in strings/en/nl). Existing entity IDs are unchanged. Tests: 24 passed.
+
 ## [0.3.5] - 2026-12-20
 
 ### Fixed / hardened

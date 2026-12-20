@@ -35,5 +35,51 @@
     "abort": {
       "already_configured": "Deze fiets is al toegevoegd"
     }
+  },
+  "entity": {
+    "sensor": {
+      "assist": {
+        "name": "Assist",
+        "state": {
+          "N (Uit)": "N (Uit)",
+          "Eco": "Eco",
+          "Tour": "Tour",
+          "Max": "Max",
+          "Onbekend": "Onbekend"
+        }
+      },
+      "speed": {
+        "name": "Snelheid"
+      },
+      "motor_temp": {
+        "name": "Motortemperatuur"
+      },
+      "battery": {
+        "name": "Batterij"
+      },
+      "recuperation": {
+        "name": "Recuperatie"
+      },
+      "pedal_power": {
+        "name": "Trapvermogen"
+      },
+      "cadence": {
+        "name": "Cadans"
+      },
+      "distance_km": {
+        "name": "Ritafstand"
+      },
+      "trip_time_s": {
+        "name": "Ritduur"
+      },
+      "total_distance_km": {
+        "name": "Totale afstand"
+      }
+    },
+    "binary_sensor": {
+      "connected": {
+        "name": "Verbonden"
+      }
+    }
   }
 }
