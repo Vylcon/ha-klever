@@ -558,3 +558,15 @@ def test_is_klever_handles_malformed_discovery():
     assert not cf._is_klever(SimpleNamespace(service_uuids="klever", name=123))
     assert not cf._is_klever(SimpleNamespace(service_uuids=None, name=None))
     assert cf.valid_token(123456789012345) is None
+
+
+def test_repo_ships_no_binary_blobs_and_ci_is_least_privilege():
+    blobs = [
+        p.name
+        for p in ROOT.iterdir()
+        if p.is_file() and p.suffix.lower() in {".bin", ".zip"}
+    ]
+    assert blobs == []
+    workflow = (ROOT / ".github" / "workflows" / "validate.yml").read_text()
+    assert "permissions:\n  contents: read" in workflow
+    assert "timeout-minutes:" in workflow

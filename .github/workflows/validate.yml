@@ -4,16 +4,32 @@ on:
   push:
   pull_request:
 
+# Least privilege: validation only reads the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install test dependencies
-        run: pip install pytest cryptography voluptuous bleak bleak-retry-connector ruff
+        run: >-
+          pip install
+          pytest==9.2.0
+          cryptography==51.0.1
+          voluptuous==0.16.0
+          bleak==3.1.0
+          bleak-retry-connector==4.7.1
+          ruff==0.17.8
       - name: Ruff
         run: |
           ruff check .
@@ -23,12 +39,14 @@ jobs:
 
   hassfest:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
 
   hacs:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: hacs/action@main

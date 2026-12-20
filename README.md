@@ -1,6 +1,6 @@
 # Klever e-bike for Home Assistant
 
-**Version:** 0.3.10
+**Version:** 0.3.11
 
 An unofficial custom integration that reads live data from a Klever e-bike over Bluetooth Low Energy (BLE) and exposes it as sensors in Home Assistant.
 
@@ -531,6 +531,17 @@ entities:
 - The integration connects via the nearest Bluetooth route: built-in adapter or ESPHome proxy.
 - After the handshake it requests data every 2 seconds.
 - On disconnect the coordinator retries every 30 seconds.
+
+## Security
+
+- The pairing token is stored in the Home Assistant config entry. Anyone
+  with HA admin access or an unencrypted HA backup can read it, so protect
+  your backups. The token is never logged and is redacted in diagnostics.
+- Only put the bike in pairing mode while pairing. Before confirming a
+  discovered bike, check that the name/address shown is really your bike:
+  Bluetooth names can be spoofed by a nearby device.
+- This repository ships no binary blobs. The Arduino bridge firmware from
+  the upstream project is not included; get it from upstream if you need it.
 
 ## Known limitations
 

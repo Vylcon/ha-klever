@@ -4,6 +4,11 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.11] - 2026-12-20
+
+### Fixed / hardened
+- Repo/CI security: removed unreferenced upstream binary blobs (4 MB Arduino bridge firmware and zips, unverifiable provenance) and gitignored *.bin/*.zip; CI workflow now runs with contents:read permissions, timeouts, concurrency cancellation and pinned test dependencies; README gained a Security section (token in config entry/backups, pairing-mode and spoofed-name caution). Tests: 34 passed.
+
 ## [0.3.10] - 2026-12-20
 
 ### Fixed / hardened

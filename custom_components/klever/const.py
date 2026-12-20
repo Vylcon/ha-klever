@@ -2,7 +2,7 @@
 """Constanten voor de Klever-integratie."""
 
 DOMAIN = "klever"
-VERSION = "0.3.10"
+VERSION = "0.3.11"
 
 CONF_ADDRESS = "address"
 CONF_TOKEN = "token"

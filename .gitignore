@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 .pytest_cache/
 media-generation-*
+.ruff_cache/
+.venv/
+# No binary blobs (firmware/zips) in this repo: provenance is unverifiable.
+*.bin
+*.zip
