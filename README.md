@@ -1,6 +1,6 @@
 # Klever e-bike for Home Assistant
 
-**Version:** 0.3.1
+**Version:** 0.3.2
 
 An unofficial custom integration that reads live data from a Klever e-bike over Bluetooth Low Energy (BLE) and exposes it as sensors in Home Assistant.
 

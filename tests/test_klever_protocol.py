@@ -5,6 +5,7 @@ from file, bypassing the integration package __init__ (which imports HA).
 
 Run with:  python -m pytest tests/   (needs: cryptography)
 """
+
 import importlib.util
 import sys
 import types
@@ -35,8 +36,17 @@ protocol = _load("klever_protocol")
 distance = _load("distance")
 
 
-def make_frame(assist=3, speed_x10=253, temp=21, battery=87, recup=0,
-               power=180, cadence=72, dist_raw=1234567, trip_s=3661):
+def make_frame(
+    assist=3,
+    speed_x10=253,
+    temp=21,
+    battery=87,
+    recup=0,
+    power=180,
+    cadence=72,
+    dist_raw=1234567,
+    trip_s=3661,
+):
     payload = (
         bytes([assist])
         + speed_x10.to_bytes(2, "little")
@@ -111,9 +121,10 @@ def test_printable():
 
 # --- DistanceTracker -------------------------------------------------------
 
+
 def test_distance_baseline_then_accumulates():
     t = distance.DistanceTracker()
-    assert t.update(5.0) == 0.0      # first reading is only a baseline
+    assert t.update(5.0) == 0.0  # first reading is only a baseline
     assert t.update(5.5) == 0.5
     assert t.update(7.25) == 2.25
 
@@ -122,15 +133,16 @@ def test_distance_trip_reset():
     t = distance.DistanceTracker()
     t.update(0.0)
     assert t.update(12.0) == 12.0
-    assert t.update(0.4) == 12.4     # new trip after reset
+    assert t.update(0.4) == 12.4  # new trip after reset
     assert t.update(3.4) == 15.4
 
 
 def test_distance_ignores_glitches():
     t = distance.DistanceTracker()
     t.update(1.0)
-    assert t.update(9999.0) == 0.0   # absurd jump ignored
-    assert t.update(-1.0) == 0.0     # negative ignored
+    assert t.update(9999.0) == 0.0  # absurd jump ignored
+    assert t.update(-1.0) == 0.0  # negative ignored
+    assert t.update(1.5) == 0.5  # baseline intact after glitch
 
 
 def test_distance_persistence_roundtrip():

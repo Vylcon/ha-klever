@@ -1,5 +1,6 @@
 # Versie: 0.1.2
 """Binaire sensor: is de fiets verbonden en geauthenticeerd?"""
+
 from __future__ import annotations
 
 from homeassistant.components.binary_sensor import (
@@ -15,7 +16,9 @@ from .const import DOMAIN
 from .coordinator import KleverCoordinator
 
 
-async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+) -> None:
     coordinator: KleverCoordinator = entry.runtime_data
     async_add_entities([KleverConnectedSensor(coordinator, entry)])
 

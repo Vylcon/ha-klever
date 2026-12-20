@@ -1,6 +1,7 @@
 # Versie: 0.1.2
 """Klever BLE-protocol. Pure functies zonder Home Assistant-afhankelijkheden,
 dus ze zijn los te testen."""
+
 from __future__ import annotations
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes

@@ -1,14 +1,28 @@
 # Versie: 0.1.2
 """Klever e-bike integratie."""
+
 from __future__ import annotations
+
+import secrets
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
+from .const import CONF_TOKEN
 from .coordinator import KleverCoordinator
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate v1 entries (address only) to v2 (address + pairing token)."""
+    if entry.version < 2:
+        data = dict(entry.data)
+        if not data.get(CONF_TOKEN):
+            data[CONF_TOKEN] = "".join(secrets.choice("0123456789") for _ in range(15))
+        hass.config_entries.async_update_entry(entry, data=data, version=2)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

@@ -4,6 +4,11 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.2] - 2026-12-20
+
+### Fixed
+- Quality pass: hassfest-sorted manifest + issue tracker, English strings with Dutch translation, 15-digit token validation in the config flow, v1→v2 entry migration (generates a token for old entries), distance tracker no longer double-counts after a glitch reading, BLE client cleans up half-open connections, ignores short challenge frames and detects missed disconnects.
+
 ## [0.3.1] - 2026-12-20
 
 ### Added

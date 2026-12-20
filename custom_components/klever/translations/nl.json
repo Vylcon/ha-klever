@@ -1,0 +1,25 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Klever e-bike toevoegen",
+        "description": "Kies je fiets. Token leeg laten = automatisch nieuwe pairing.",
+        "data": {
+          "address": "Bluetooth MAC-adres",
+          "token": "Pairing-token (optioneel, 15 cijfers)"
+        }
+      },
+      "confirm": {
+        "title": "Klever gevonden",
+        "description": "{name} ({address}) toevoegen? Pairing gebeurt automatisch. Zet de fiets in pairing-modus (Verbinden op het display)."
+      }
+    },
+    "error": {
+      "invalid_address": "Ongeldig MAC-adres",
+      "invalid_token": "Token moet exact 15 cijfers zijn"
+    },
+    "abort": {
+      "already_configured": "Deze fiets is al toegevoegd"
+    }
+  }
+}

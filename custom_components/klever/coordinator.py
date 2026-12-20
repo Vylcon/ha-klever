@@ -4,6 +4,7 @@
 Belangrijk: de setup slaagt altijd, ook als de fiets uit staat. De integratie wacht
 tot de fiets adverteert (via een Bluetooth-callback van Home Assistant) en verbindt
 dan automatisch. Zo is er geen handmatig herladen nodig na een herstart."""
+
 from __future__ import annotations
 
 import asyncio
@@ -31,11 +32,16 @@ _LOGGER = logging.getLogger(__name__)
 class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         # update_interval=None: data wordt gepusht vanuit de BLE-client, niet opgevraagd.
-        super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=None)
+        super().__init__(
+            hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=None
+        )
         self.address: str = entry.data[CONF_ADDRESS]
         self.data = {}
         self.bike = KleverBike(
-            self.address, entry.data[CONF_TOKEN], self._on_data, self._on_connection_change
+            self.address,
+            entry.data[CONF_TOKEN],
+            self._on_data,
+            self._on_connection_change,
         )
         self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.distance")
         self.distance = DistanceTracker()
@@ -69,6 +75,10 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._cancel_bt = None
         if self._task:
             self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
             self._task = None
         await self.bike.async_disconnect()
         await self._store.async_save(self.distance.to_dict())
@@ -78,7 +88,9 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if not self.bike.is_authenticated:
                 try:
                     await self._try_connect()
-                except Exception:  # noqa: BLE001 - de lus moet blijven draaien
+                except asyncio.CancelledError:
+                    raise
+                except Exception:  # de lus moet blijven draaien
                     _LOGGER.exception("Onverwachte fout in de Klever-verbinding")
             await asyncio.sleep(RETRY_INTERVAL)
 

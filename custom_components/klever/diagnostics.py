@@ -3,6 +3,7 @@
 Token, Bluetooth address and serial number are always redacted, so a
 diagnostics download is safe to attach to a GitHub issue.
 """
+
 from __future__ import annotations
 
 from typing import Any

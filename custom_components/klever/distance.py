@@ -7,6 +7,7 @@ so the total survives restarts and disconnects.
 
 Pure logic without Home Assistant dependencies, so it is unit-testable.
 """
+
 from __future__ import annotations
 
 # A single update adding more than this is treated as a glitch, not a ride.
@@ -18,7 +19,9 @@ MAX_DELTA_KM = 300.0
 class DistanceTracker:
     """Accumulate trip-distance deltas into a persistent total."""
 
-    def __init__(self, total_km: float = 0.0, last_trip_km: float | None = None) -> None:
+    def __init__(
+        self, total_km: float = 0.0, last_trip_km: float | None = None
+    ) -> None:
         self.total_km = float(total_km)
         self.last_trip_km = last_trip_km
 
@@ -38,16 +41,19 @@ class DistanceTracker:
             # Trip counter reset: a new trip started and has already
             # covered trip_km since the reset.
             delta = trip_km
+        if delta > MAX_DELTA_KM:
+            # Glitch: ignore it and keep the baseline, otherwise the next
+            # normal reading would look like a trip reset and double-count.
+            return self.total_km
         self.last_trip_km = trip_km
-        if delta <= MAX_DELTA_KM:
-            self.total_km = round(self.total_km + delta, 5)
+        self.total_km = round(self.total_km + delta, 5)
         return self.total_km
 
     def to_dict(self) -> dict:
         return {"total_km": self.total_km, "last_trip_km": self.last_trip_km}
 
     @classmethod
-    def from_dict(cls, data: dict | None) -> "DistanceTracker":
+    def from_dict(cls, data: dict | None) -> DistanceTracker:
         if not data:
             return cls()
         last = data.get("last_trip_km")

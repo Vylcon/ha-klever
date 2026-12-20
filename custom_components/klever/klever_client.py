@@ -1,6 +1,7 @@
 # Versie: 0.1.2
 """BLE-verbinding met de Klever-fiets: connect, handshake, pollen en notificaties.
 Deze klasse weet niets van Home Assistant-scheduling; de coordinator bepaalt wanneer er verbonden wordt."""
+
 from __future__ import annotations
 
 import asyncio
@@ -58,22 +59,25 @@ class KleverBike:
             return
 
         self._authenticated.clear()
-        self._client = await establish_connection(
-            BleakClient,
-            device,
-            self.address,
-            disconnected_callback=self._handle_disconnect,
-            max_attempts=2,
-        )
-        await self._client.start_notify(TX_UUID, self._handle_notify)
-        await asyncio.sleep(0.1)
-        await self._send(build_start_auth(self._token))
-
         try:
+            self._client = await establish_connection(
+                BleakClient,
+                device,
+                self.address,
+                disconnected_callback=self._handle_disconnect,
+                max_attempts=2,
+            )
+            await self._client.start_notify(TX_UUID, self._handle_notify)
+            await asyncio.sleep(0.1)
+            await self._send(build_start_auth(self._token))
             await asyncio.wait_for(self._authenticated.wait(), AUTH_TIMEOUT)
         except TimeoutError as err:
             await self.async_disconnect()
             raise ConnectionError("Handshake time-out") from err
+        except BaseException:
+            # Never leak a half-open BLE connection on failure/cancel.
+            await self.async_disconnect()
+            raise
 
         self._poll_task = asyncio.create_task(self._poll_loop())
         self._on_connection_change(True)
@@ -85,7 +89,7 @@ class KleverBike:
         if self._client and self._client.is_connected:
             try:
                 await self._client.disconnect()
-            except BleakError as err:
+            except Exception as err:  # noqa: BLE001 - cleanup must not raise
                 _LOGGER.debug("Verbreken mislukt: %s", err)
         self._authenticated.clear()
         self._client = None
@@ -100,6 +104,11 @@ class KleverBike:
 
     async def _poll_loop(self) -> None:
         while True:
+            if self._client is None or not self._client.is_connected:
+                # Disconnect callback missed: don't stay "authenticated".
+                self._authenticated.clear()
+                self._on_connection_change(False)
+                return
             await self._send(DATA_REQUEST)
             await asyncio.sleep(POLL_INTERVAL)
 
@@ -109,12 +118,16 @@ class KleverBike:
             return
         b0, b1 = frame[0], frame[1]
 
-        if b0 == 0xD0:
+        if b0 == 0xD0 and len(frame) >= 18:
             _LOGGER.debug("Challenge ontvangen, antwoord berekenen")
-            asyncio.ensure_future(self._send(build_challenge_response(frame, self._token)))
+            asyncio.ensure_future(
+                self._send(build_challenge_response(frame, self._token))
+            )
 
         elif b0 == 0xE0:
-            _LOGGER.error("Fiets wees authenticatie af (E0 %02X). Controleer het token", b1)
+            _LOGGER.error(
+                "Fiets wees authenticatie af (E0 %02X). Controleer het token", b1
+            )
 
         elif b0 == 0xC0 and b1 in (0x91, 0x06):
             _LOGGER.debug("Authenticatie geslaagd")
@@ -125,7 +138,7 @@ class KleverBike:
             self._model = printable(frame[2:14]).strip()
             self._serial = printable(frame[14:])
 
-        elif b0 == 0x46 and b1 == 0x01 and self._serial and len(frame) >= 8:
+        elif b0 == 0x46 and b1 == 0x01 and len(frame) >= 8:
             self._serial += printable(frame[2:8])
 
         elif b0 == 0xD2 and b1 == 0x83:
