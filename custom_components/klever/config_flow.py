@@ -49,9 +49,16 @@ def _is_klever(info: Any) -> bool:
     The manifest discovers on both; the manual step must list both too,
     because the bike does not always advertise the service UUID.
     """
-    uuids = [str(u).lower() for u in getattr(info, "service_uuids", []) or []]
-    name = getattr(info, "name", "") or ""
-    return SERVICE_UUID in uuids or name.startswith("Klever_")
+    raw_uuids = getattr(info, "service_uuids", None)
+    uuids = (
+        [str(u).lower() for u in raw_uuids]
+        if isinstance(raw_uuids, (list, tuple, set))
+        else []
+    )
+    name = getattr(info, "name", "")
+    return SERVICE_UUID in uuids or (
+        isinstance(name, str) and name.startswith("Klever_")
+    )
 
 
 def _token_selector() -> selector.TextSelector:
@@ -85,8 +92,10 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_bluetooth(
         self, discovery_info: BluetoothServiceInfoBleak
     ) -> ConfigFlowResult:
-        self._address = discovery_info.address.upper()
-        self._name = discovery_info.name or "Klever e-bike"
+        address = getattr(discovery_info, "address", "")
+        self._address = address.upper() if isinstance(address, str) else ""
+        name = getattr(discovery_info, "name", "")
+        self._name = name if isinstance(name, str) and name else "Klever e-bike"
         await self.async_set_unique_id(self._address)
         self._abort_if_unique_id_configured()
         # Generic: the advertised name embeds the serial number and the
@@ -121,10 +130,11 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
                 discovered[info.address.upper()] = info.name or "Klever e-bike"
         if user_input is not None:
             address = normalize_address(user_input.get(CONF_ADDRESS))
-            token_input = (user_input.get(CONF_TOKEN) or "").strip()
+            token_input = user_input.get(CONF_TOKEN) or ""
+            token_given = not (isinstance(token_input, str) and not token_input.strip())
             if address is None:
                 errors["base"] = "invalid_address"
-            elif token_input and valid_token(token_input) is None:
+            elif token_given and valid_token(token_input) is None:
                 errors["base"] = "invalid_token"
             else:
                 await self.async_set_unique_id(address)
@@ -183,8 +193,9 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="unknown")
         errors: dict[str, str] = {}
         if user_input is not None:
-            token_input = (user_input.get(CONF_TOKEN) or "").strip()
-            if token_input and valid_token(token_input) is None:
+            token_input = user_input.get(CONF_TOKEN) or ""
+            token_given = not (isinstance(token_input, str) and not token_input.strip())
+            if token_given and valid_token(token_input) is None:
                 errors["base"] = "invalid_token"
             else:
                 # Empty = generate a fresh token; the bike must be in

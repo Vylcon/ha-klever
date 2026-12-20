@@ -4,6 +4,11 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.10] - 2026-12-20
+
+### Fixed / hardened
+- Input validation round: implausible data frames (speed/temp/power/cadence/distance/trip-time beyond generous ceilings) are rejected whole so a glitch cannot poison long-term statistics; DistanceTracker caps totals at 1,000,000 km so a corrupt store cannot overflow to inf; protocol helpers reject non-bytes input and out-of-range counters; config flow and coordinator survive non-string/corrupt stored address or token instead of crashing. Tests: 33 passed.
+
 ## [0.3.9] - 2026-12-20
 
 ### Fixed / hardened

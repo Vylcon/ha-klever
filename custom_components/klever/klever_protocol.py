@@ -28,8 +28,14 @@ def _validate_token(token: str) -> bytes:
 
 def encrypt_step(key: bytes, counter: int, data: bytes, nonce: bytes) -> bytes:
     """AES-CTR-like step: keystream XOR data (as encryptStep in the sketch)."""
-    if not isinstance(counter, int) or isinstance(counter, bool) or counter < 0:
-        raise ValueError("Counter must be a non-negative integer")
+    if (
+        not isinstance(counter, int)
+        or isinstance(counter, bool)
+        or not 0 <= counter <= 0xFFFFFFFF
+    ):
+        raise ValueError("Counter must be a 32-bit non-negative integer")
+    if not all(isinstance(v, (bytes, bytearray)) for v in (key, nonce, data)):
+        raise ValueError("Key, nonce and data must be bytes")
     if len(key) != 16 or len(nonce) != 16:
         raise ValueError("Key and nonce must be 16 bytes")
     if len(data) > 16:
@@ -47,9 +53,9 @@ def build_start_auth(token: str) -> bytes:
 
 
 def build_challenge_response(challenge: bytes, token: str) -> bytes:
-    if len(challenge) < 18:
+    if not isinstance(challenge, (bytes, bytearray)) or len(challenge) < 18:
         raise ValueError("Challenge te kort")
-    cipher0 = challenge[2:18]
+    cipher0 = bytes(challenge[2:18])
     padded = _validate_token(token).ljust(16, b"\x00")
 
     key1 = encrypt_step(KEY0, 0, padded, NONCE0)
@@ -58,12 +64,23 @@ def build_challenge_response(challenge: bytes, token: str) -> bytes:
     return bytes([0xD0, 0x11]) + cipher1
 
 
+# Generous plausibility ceilings. A corrupt/glitch frame beyond these
+# is rejected whole: one bad frame must not poison long-term statistics
+# (a 6553 km/h spike or a huge trip distance would stick forever).
+MAX_SPEED_KMH = 120.0
+MAX_MOTOR_TEMP_C = 150
+MAX_PEDAL_POWER_W = 3000
+MAX_CADENCE_RPM = 250
+MAX_TRIP_DISTANCE_KM = 10000.0
+MAX_TRIP_TIME_S = 30 * 24 * 3600
+
+
 def parse_data(d: bytes) -> dict:
     """Parset de payload na het D2 83-prefix. Little-endian, zoals in de sketch."""
-    if len(d) < 18:
-        raise ValueError(f"Dataframe te kort ({len(d)} bytes)")
+    if not isinstance(d, (bytes, bytearray)) or len(d) < 18:
+        raise ValueError("Dataframe te kort of geen bytes")
     assist = d[0]
-    return {
+    data = {
         "assist": ASSIST_NAMES[assist] if assist < len(ASSIST_NAMES) else "Onbekend",
         "speed": int.from_bytes(d[1:3], "little") / 10,
         "motor_temp": d[3],
@@ -75,7 +92,19 @@ def parse_data(d: bytes) -> dict:
         "distance_km": int.from_bytes(d[10:14], "little") / 100000,
         "trip_time_s": int.from_bytes(d[14:18], "little"),
     }
+    if (
+        data["speed"] > MAX_SPEED_KMH
+        or data["motor_temp"] > MAX_MOTOR_TEMP_C
+        or data["pedal_power"] > MAX_PEDAL_POWER_W
+        or data["cadence"] > MAX_CADENCE_RPM
+        or data["distance_km"] > MAX_TRIP_DISTANCE_KM
+        or data["trip_time_s"] > MAX_TRIP_TIME_S
+    ):
+        raise ValueError("Implausible data frame")
+    return data
 
 
 def printable(b: bytes) -> str:
+    if not isinstance(b, (bytes, bytearray)):
+        return ""
     return "".join(chr(c) for c in b if 32 <= c <= 126)

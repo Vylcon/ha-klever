@@ -511,3 +511,50 @@ def test_client_disconnect_during_handshake_fails_fast():
     bike_ref.append(bike)
     with pytest.raises(ConnectionError):
         asyncio.run(asyncio.wait_for(bike.async_connect(object()), timeout=2))
+
+
+def test_parse_data_rejects_implausible_frames():
+    for kwargs in (
+        {"speed_x10": 65535},
+        {"temp": 255},
+        {"power": 65535},
+        {"cadence": 255},
+        {"dist_raw": 4_000_000_000},
+        {"trip_s": 4_000_000_000},
+    ):
+        with pytest.raises(ValueError):
+            protocol.parse_data(make_frame(**kwargs))
+    with pytest.raises(ValueError):
+        protocol.parse_data("not bytes")
+
+
+def test_protocol_helpers_reject_wrong_types():
+    with pytest.raises(ValueError):
+        protocol.encrypt_step(const.KEY0, 0, "x" * 16, const.NONCE0)
+    with pytest.raises(ValueError):
+        protocol.encrypt_step(const.KEY0, 2**32, b"x" * 16, const.NONCE0)
+    with pytest.raises(ValueError):
+        protocol.build_challenge_response("x" * 18, "123456789012345")
+    assert protocol.printable("Klever") == ""
+
+
+def test_distance_rejects_absurd_totals():
+    assert distance.DistanceTracker(total_km=1e308).total_km == 0.0
+    restored = distance.DistanceTracker.from_dict(
+        {"total_km": 1e308, "last_trip_km": 1e308}
+    )
+    assert restored.total_km == 0.0
+    assert restored.last_trip_km is None
+    t = distance.DistanceTracker(total_km=999_999.0)
+    t.update(0.0)
+    assert t.update(1.0) == 1_000_000.0
+    assert t.update(2.0) == 1_000_000.0  # capped, restore must not reset
+
+
+def test_is_klever_handles_malformed_discovery():
+    from types import SimpleNamespace
+
+    cf = _load_config_flow()
+    assert not cf._is_klever(SimpleNamespace(service_uuids="klever", name=123))
+    assert not cf._is_klever(SimpleNamespace(service_uuids=None, name=None))
+    assert cf.valid_token(123456789012345) is None

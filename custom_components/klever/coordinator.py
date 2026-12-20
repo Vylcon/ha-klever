@@ -38,6 +38,7 @@ from .klever_client import KleverAuthError, KleverBike
 _LOGGER = logging.getLogger(__name__)
 
 _TOKEN_RE = re.compile(r"[0-9]{15}")
+_ADDRESS_RE = re.compile(r"([0-9A-F]{2}:){5}[0-9A-F]{2}")
 
 
 class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -46,7 +47,9 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         super().__init__(
             hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=None
         )
-        self.address: str = str(entry.data.get(CONF_ADDRESS, "")).upper()
+        raw_address = entry.data.get(CONF_ADDRESS, "")
+        self.address: str = raw_address.upper() if isinstance(raw_address, str) else ""
+        self._address_valid = bool(_ADDRESS_RE.fullmatch(self.address))
         token = entry.data.get(CONF_TOKEN)
         self._token_valid = isinstance(token, str) and bool(_TOKEN_RE.fullmatch(token))
         self.data = {}
@@ -78,10 +81,11 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._loaded = True
         self.data = {"total_distance_km": self.distance.total_km}
 
-        if not self._token_valid:
-            # A missing/corrupt token can never authenticate; ask the user
-            # to re-pair instead of hammering the bike with a bad handshake.
-            _LOGGER.error("Stored pairing token is missing or invalid")
+        if not self._token_valid or not self._address_valid:
+            # A missing/corrupt token or address can never authenticate;
+            # ask the user to re-pair instead of hammering the bike with
+            # a bad handshake or crashing on an invalid Bluetooth matcher.
+            _LOGGER.error("Stored pairing token or address is missing or invalid")
             self._start_reauth()
             return
 

@@ -16,6 +16,10 @@ import math
 # Generous on purpose: the bike may have been out of BLE range for a whole
 # trip, in which case the trip counter legitimately jumps on reconnect.
 MAX_DELTA_KM = 300.0
+# Lifetime ceiling: a corrupt store must not restore an absurd total
+# (adding a delta to ~1e308 would overflow to inf and then be persisted
+# as invalid JSON, bricking the total forever).
+MAX_TOTAL_KM = 1_000_000.0
 
 
 class DistanceTracker:
@@ -48,7 +52,7 @@ class DistanceTracker:
             # normal reading would look like a trip reset and double-count.
             return self.total_km
         self.last_trip_km = trip_km
-        self.total_km = round(self.total_km + delta, 5)
+        self.total_km = min(MAX_TOTAL_KM, round(self.total_km + delta, 5))
         return self.total_km
 
     def to_dict(self) -> dict:
@@ -73,6 +77,6 @@ def _clean(value: object) -> float | None:
         number = float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return None
-    if not math.isfinite(number) or number < 0:
+    if not math.isfinite(number) or number < 0 or number > MAX_TOTAL_KM:
         return None
     return number
