@@ -223,6 +223,26 @@ def _load_config_flow():
     sys.modules.setdefault("homeassistant.components", components)
     sys.modules.setdefault("homeassistant.components.bluetooth", bt)
     sys.modules.setdefault("homeassistant.config_entries", entries)
+    helpers = types.ModuleType("homeassistant.helpers")
+    sel = types.ModuleType("homeassistant.helpers.selector")
+
+    class _TextSelector:
+        def __init__(self, config=None):
+            self.config = config
+
+    class _TextSelectorConfig:
+        def __init__(self, type=None):
+            self.type = type
+
+    class _TextSelectorType:
+        PASSWORD = "password"
+
+    sel.TextSelector = _TextSelector
+    sel.TextSelectorConfig = _TextSelectorConfig
+    sel.TextSelectorType = _TextSelectorType
+    helpers.selector = sel
+    sys.modules.setdefault("homeassistant.helpers", helpers)
+    sys.modules.setdefault("homeassistant.helpers.selector", sel)
     return _load("config_flow")
 
 
@@ -371,3 +391,18 @@ def test_client_write_failure_fails_fast_not_timeout():
     )
     with pytest.raises(ConnectionError):
         asyncio.run(asyncio.wait_for(bike.async_connect(object()), timeout=2))
+
+
+def test_is_klever_discovery_match():
+    from types import SimpleNamespace
+
+    cf = _load_config_flow()
+    by_uuid = SimpleNamespace(
+        service_uuids=["6E400001-B5A3-F393-E0A9-E50E24DCCA9E"], name=""
+    )
+    by_name = SimpleNamespace(service_uuids=[], name="Klever_N_CW0112266389F")
+    other = SimpleNamespace(service_uuids=[], name="SomeWatch")
+    assert cf._is_klever(by_uuid)
+    assert cf._is_klever(by_name)
+    assert not cf._is_klever(other)
+    assert cf._token_selector().config.type == "password"

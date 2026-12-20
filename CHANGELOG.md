@@ -4,6 +4,11 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.5] - 2026-12-20
+
+### Fixed / hardened
+- Config flow: manual setup now also lists bikes discovered by Klever_* local name (not only service UUID, matching the manifest), the token field is a password field, and the entry title is generic (the advertised name embeds the serial number). Tests: 23 passed.
+
 ## [0.3.4] - 2026-12-20
 
 ### Fixed / hardened

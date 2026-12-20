@@ -15,6 +15,7 @@ import voluptuous as vol
 from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
+from homeassistant.helpers import selector
 
 from .const import CONF_ADDRESS, CONF_TOKEN, DOMAIN, SERVICE_UUID
 
@@ -37,6 +38,24 @@ def normalize_address(raw: Any) -> str | None:
     if re.fullmatch(r"[0-9A-F]{12}", cleaned):
         cleaned = ":".join(cleaned[i : i + 2] for i in range(0, 12, 2))
     return cleaned if MAC_PATTERN.fullmatch(cleaned) else None
+
+
+def _is_klever(info: Any) -> bool:
+    """Discovery match: UART service UUID or Klever_* local name.
+
+    The manifest discovers on both; the manual step must list both too,
+    because the bike does not always advertise the service UUID.
+    """
+    uuids = [str(u).lower() for u in getattr(info, "service_uuids", []) or []]
+    name = getattr(info, "name", "") or ""
+    return SERVICE_UUID in uuids or name.startswith("Klever_")
+
+
+def _token_selector() -> selector.TextSelector:
+    # Password field: the token must not sit readable in screenshots.
+    return selector.TextSelector(
+        selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+    )
 
 
 def valid_token(raw: Any) -> str | None:
@@ -72,7 +91,8 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
             if not self._address:
                 return self.async_abort(reason="unknown")
             return self.async_create_entry(
-                title=self._name,
+                # Generic title: the advertised name embeds the serial.
+                title="Klever e-bike",
                 data={CONF_ADDRESS: self._address, CONF_TOKEN: _token()},
             )
         return self.async_show_form(
@@ -89,7 +109,7 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
         for info in bluetooth.async_discovered_service_info(
             self.hass, connectable=True
         ):
-            if SERVICE_UUID in [u.lower() for u in info.service_uuids]:
+            if _is_klever(info):
                 discovered[info.address.upper()] = info.name or "Klever e-bike"
         if user_input is not None:
             address = normalize_address(user_input.get(CONF_ADDRESS))
@@ -104,7 +124,7 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_create_entry(
                     # No MAC address in the title: titles end up in
                     # diagnostics, notifications and screenshots.
-                    title=discovered.get(address, "Klever e-bike"),
+                    title="Klever e-bike",
                     data={
                         CONF_ADDRESS: address,
                         CONF_TOKEN: valid_token(token_input) or _token(),
@@ -113,7 +133,7 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
         schema = vol.Schema(
             {
                 vol.Required(CONF_ADDRESS): vol.In(discovered) if discovered else str,
-                vol.Optional(CONF_TOKEN): str,
+                vol.Optional(CONF_TOKEN): _token_selector(),
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
@@ -169,5 +189,5 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
                     entry,
                     data_updates={CONF_TOKEN: valid_token(token_input) or _token()},
                 )
-        schema = vol.Schema({vol.Optional(CONF_TOKEN): str})
+        schema = vol.Schema({vol.Optional(CONF_TOKEN): _token_selector()})
         return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)
