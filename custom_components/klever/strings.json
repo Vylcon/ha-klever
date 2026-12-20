@@ -12,6 +12,20 @@
       "confirm": {
         "title": "Klever found",
         "description": "Add {name} ({address})? Pairing happens automatically. Put the bike in pairing mode (Connect on the display)."
+      },
+      "reauth_confirm": {
+        "title": "Re-pair Klever e-bike",
+        "description": "The bike rejected the stored pairing token. Put the bike in pairing mode (Connect on the display), leave the token empty to generate a new one, and submit. Or enter an existing 15-digit token.",
+        "data": {
+          "token": "Pairing token (optional, 15 digits)"
+        }
+      },
+      "reconfigure": {
+        "title": "Re-pair Klever e-bike",
+        "description": "Put the bike in pairing mode (Connect on the display), leave the token empty to generate a new one, and submit. Or enter an existing 15-digit token.",
+        "data": {
+          "token": "Pairing token (optional, 15 digits)"
+        }
       }
     },
     "error": {

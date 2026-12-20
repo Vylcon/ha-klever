@@ -1,14 +1,22 @@
-# Versie: 0.1.2
-"""Beheert de BLE-verbinding op de achtergrond.
+"""Manages the BLE connection in the background.
 
-Belangrijk: de setup slaagt altijd, ook als de fiets uit staat. De integratie wacht
-tot de fiets adverteert (via een Bluetooth-callback van Home Assistant) en verbindt
-dan automatisch. Zo is er geen handmatig herladen nodig na een herstart."""
+Setup always succeeds, even when the bike is off: the integration waits
+until the bike advertises (Bluetooth callback) and connects automatically,
+so no manual reload is needed after a restart.
+
+If the bike rejects authentication (E0), retrying with the same token will
+keep failing (bike reset, paired to the app with a new token, ...), so a
+reauth flow is started once and the user can re-pair. Retries continue at
+the normal interval in case the bike is simply put into pairing mode,
+which accepts the existing token again; a successful connect clears the
+reauth-pending flag.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from typing import Any
 
 from bleak.exc import BleakError
@@ -24,22 +32,26 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import CONF_ADDRESS, CONF_TOKEN, DOMAIN, RETRY_INTERVAL, SEEN_TIMEOUT
 from .distance import DistanceTracker
-from .klever_client import KleverBike
+from .klever_client import KleverAuthError, KleverBike
 
 _LOGGER = logging.getLogger(__name__)
+
+_TOKEN_RE = re.compile(r"\d{15}")
 
 
 class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
-        # update_interval=None: data wordt gepusht vanuit de BLE-client, niet opgevraagd.
+        # update_interval=None: data is pushed from the BLE client.
         super().__init__(
             hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=None
         )
-        self.address: str = entry.data[CONF_ADDRESS]
+        self.address: str = str(entry.data.get(CONF_ADDRESS, "")).upper()
+        token = entry.data.get(CONF_TOKEN)
+        self._token_valid = isinstance(token, str) and bool(_TOKEN_RE.fullmatch(token))
         self.data = {}
         self.bike = KleverBike(
             self.address,
-            entry.data[CONF_TOKEN],
+            token if self._token_valid else "",
             self._on_data,
             self._on_connection_change,
         )
@@ -48,12 +60,29 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._seen = asyncio.Event()
         self._task: asyncio.Task | None = None
         self._cancel_bt = None
+        self._loaded = False
+        self._reauth_started = False
 
     async def async_start(self) -> None:
-        """Start de achtergrondtaak. Blokkeert niet en gooit geen fouten."""
-        # Restore the persistent total-distance counter.
-        self.distance = DistanceTracker.from_dict(await self._store.async_load())
+        """Start the background task. Does not block or raise."""
+        try:
+            stored = await self._store.async_load()
+        except Exception as err:  # noqa: BLE001 - corrupt store must not break setup
+            _LOGGER.warning(
+                "Could not load stored total distance (%s), starting at 0",
+                type(err).__name__,
+            )
+            stored = None
+        self.distance = DistanceTracker.from_dict(stored)
+        self._loaded = True
         self.data = {"total_distance_km": self.distance.total_km}
+
+        if not self._token_valid:
+            # A missing/corrupt token can never authenticate; ask the user
+            # to re-pair instead of hammering the bike with a bad handshake.
+            _LOGGER.error("Stored pairing token is missing or invalid")
+            self._start_reauth()
+            return
 
         @callback
         def _advertised(_service_info, _change) -> None:
@@ -81,7 +110,17 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 pass
             self._task = None
         await self.bike.async_disconnect()
-        await self._store.async_save(self.distance.to_dict())
+        if self._loaded:
+            # Only persist after a successful load, otherwise stopping a
+            # half-started coordinator would overwrite the total with 0.
+            await self._store.async_save(self.distance.to_dict())
+
+    def _start_reauth(self) -> None:
+        """Start the reauth flow once until the next successful connect."""
+        if self._reauth_started:
+            return
+        self._reauth_started = True
+        self.config_entry.async_start_reauth(self.hass)
 
     async def _run(self) -> None:
         while True:
@@ -90,8 +129,12 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     await self._try_connect()
                 except asyncio.CancelledError:
                     raise
-                except Exception:  # de lus moet blijven draaien
-                    _LOGGER.exception("Onverwachte fout in de Klever-verbinding")
+                except Exception as err:  # noqa: BLE001 - loop must keep running
+                    # Type only: exception text may contain BLE payloads.
+                    _LOGGER.error(
+                        "Unexpected error in Klever connection (%s)",
+                        type(err).__name__,
+                    )
             await asyncio.sleep(RETRY_INTERVAL)
 
     async def _try_connect(self) -> None:
@@ -99,7 +142,6 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.hass, self.address, connectable=True
         )
         if device is None:
-            # Wacht tot de fiets adverteert, of tot de timeout verloopt.
             self._seen.clear()
             try:
                 await asyncio.wait_for(self._seen.wait(), SEEN_TIMEOUT)
@@ -113,9 +155,18 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         try:
             await self.bike.async_connect(device)
-            _LOGGER.info("Verbonden met Klever-fiets %s", self.address)
+        except KleverAuthError:
+            if not self._reauth_started:
+                _LOGGER.warning(
+                    "Bike rejected authentication; starting reauth so the "
+                    "bike can be re-paired (put it in pairing mode)"
+                )
+            self._start_reauth()
         except (BleakError, ConnectionError, TimeoutError, OSError) as err:
-            _LOGGER.debug("Verbinden met fiets mislukt: %s", err)
+            _LOGGER.debug("Connecting to bike failed (%s)", type(err).__name__)
+        else:
+            self._reauth_started = False
+            _LOGGER.info("Connected to Klever bike")
 
     @callback
     def _on_data(self, data: dict[str, Any]) -> None:
@@ -124,11 +175,9 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             before = self.distance.total_km
             merged["total_distance_km"] = self.distance.update(merged["distance_km"])
             if self.distance.total_km != before:
-                # Persist, throttled by HA (writes at most every 30 s).
                 self._store.async_delay_save(self.distance.to_dict, 30)
         self.async_set_updated_data(merged)
 
     @callback
     def _on_connection_change(self, _connected: bool) -> None:
-        # Laat entiteiten hun beschikbaarheid opnieuw bepalen.
         self.async_update_listeners()

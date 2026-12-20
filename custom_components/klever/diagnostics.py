@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant
 from .const import CONF_ADDRESS, CONF_TOKEN, VERSION
 from .coordinator import KleverCoordinator
 
-TO_REDACT = {CONF_TOKEN, CONF_ADDRESS, "serial", "address", "token"}
+TO_REDACT = {CONF_TOKEN, CONF_ADDRESS, "serial", "address", "token", "title"}
 
 
 async def async_get_config_entry_diagnostics(

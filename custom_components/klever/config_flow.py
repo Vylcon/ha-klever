@@ -1,29 +1,61 @@
-# Versie: 0.2.0
-"""Config flow: Bluetooth discovery + automatic pairing token generation."""
+"""Config flow: Bluetooth discovery, automatic pairing, reauth/reconfigure.
+
+The pairing token is generated here (or entered by the user in the
+user/reauth/reconfigure steps) and stored only in the config entry data.
+It is never logged and never put in the entry title.
+"""
 
 from __future__ import annotations
 
 import re
 import secrets
+from typing import Any
 
 import voluptuous as vol
 from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
 
 from .const import CONF_ADDRESS, CONF_TOKEN, DOMAIN, SERVICE_UUID
 
 MAC_PATTERN = re.compile(r"([0-9A-F]{2}:){5}[0-9A-F]{2}")
+TOKEN_PATTERN = re.compile(r"\d{15}")
 
 
 def _token() -> str:
     return "".join(secrets.choice("0123456789") for _ in range(15))
 
 
+def normalize_address(raw: Any) -> str | None:
+    """Normalize a user-entered MAC address, or return None if invalid.
+
+    Accepts colon/dash separated and bare 12-hex-digit forms, any case.
+    """
+    if not isinstance(raw, str):
+        return None
+    cleaned = raw.strip().upper().replace("-", ":")
+    if re.fullmatch(r"[0-9A-F]{12}", cleaned):
+        cleaned = ":".join(cleaned[i : i + 2] for i in range(0, 12, 2))
+    return cleaned if MAC_PATTERN.fullmatch(cleaned) else None
+
+
+def valid_token(raw: Any) -> str | None:
+    """Return the stripped token if it is exactly 15 digits, else None."""
+    if not isinstance(raw, str):
+        return None
+    token = raw.strip()
+    return token if TOKEN_PATTERN.fullmatch(token) else None
+
+
 class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 2
-    _address = None
-    _name = "Klever e-bike"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._address: str | None = None
+        self._name = "Klever e-bike"
+
+    # -- discovery / initial setup -------------------------------------
 
     async def async_step_bluetooth(
         self, discovery_info: BluetoothServiceInfoBleak
@@ -37,6 +69,8 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_confirm(self, user_input=None) -> ConfigFlowResult:
         if user_input is not None:
+            if not self._address:
+                return self.async_abort(reason="unknown")
             return self.async_create_entry(
                 title=self._name,
                 data={CONF_ADDRESS: self._address, CONF_TOKEN: _token()},
@@ -50,27 +84,31 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_user(self, user_input=None) -> ConfigFlowResult:
-        errors = {}
-        discovered = {}
+        errors: dict[str, str] = {}
+        discovered: dict[str, str] = {}
         for info in bluetooth.async_discovered_service_info(
             self.hass, connectable=True
         ):
             if SERVICE_UUID in [u.lower() for u in info.service_uuids]:
-                discovered[info.address.upper()] = info.name or info.address
+                discovered[info.address.upper()] = info.name or "Klever e-bike"
         if user_input is not None:
-            address = user_input[CONF_ADDRESS].strip().upper()
+            address = normalize_address(user_input.get(CONF_ADDRESS))
             token_input = (user_input.get(CONF_TOKEN) or "").strip()
-            if not MAC_PATTERN.fullmatch(address):
+            if address is None:
                 errors["base"] = "invalid_address"
-            elif token_input and not re.fullmatch(r"\d{15}", token_input):
+            elif token_input and valid_token(token_input) is None:
                 errors["base"] = "invalid_token"
             else:
                 await self.async_set_unique_id(address)
                 self._abort_if_unique_id_configured()
-                token = token_input or _token()
                 return self.async_create_entry(
-                    title=f"Klever {address}",
-                    data={CONF_ADDRESS: address, CONF_TOKEN: token},
+                    # No MAC address in the title: titles end up in
+                    # diagnostics, notifications and screenshots.
+                    title=discovered.get(address, "Klever e-bike"),
+                    data={
+                        CONF_ADDRESS: address,
+                        CONF_TOKEN: valid_token(token_input) or _token(),
+                    },
                 )
         schema = vol.Schema(
             {
@@ -79,3 +117,57 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+
+    # -- reauth (bike rejected the token with E0) / reconfigure ---------
+
+    def _flow_entry(self, step_id: str) -> ConfigEntry | None:
+        """The entry this reauth/reconfigure flow belongs to, if any."""
+        getter_name = (
+            "_get_reauth_entry"
+            if step_id == "reauth_confirm"
+            else "_get_reconfigure_entry"
+        )
+        getter = getattr(self, getter_name, None)
+        if getter is not None:
+            try:
+                return getter()
+            except Exception:  # noqa: BLE001, S110 - fall through to context lookup
+                pass
+        entry_id = self.context.get("entry_id")
+        if entry_id:
+            return self.hass.config_entries.async_get_entry(entry_id)
+        return None
+
+    async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input=None) -> ConfigFlowResult:
+        return await self._async_token_step("reauth_confirm", user_input)
+
+    async def async_step_reconfigure(self, user_input=None) -> ConfigFlowResult:
+        return await self._async_token_step("reconfigure", user_input)
+
+    async def _async_token_step(
+        self, step_id: str, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        entry = self._flow_entry(step_id)
+        if entry is None:
+            return self.async_abort(reason="unknown")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            token_input = (user_input.get(CONF_TOKEN) or "").strip()
+            if token_input and valid_token(token_input) is None:
+                errors["base"] = "invalid_token"
+            else:
+                # Empty = generate a fresh token; the bike must be in
+                # pairing mode (Connect on the display) so it accepts it
+                # on the next connection attempt after the reload.
+                if entry.unique_id:
+                    await self.async_set_unique_id(entry.unique_id)
+                    self._abort_if_unique_id_mismatch()
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data_updates={CONF_TOKEN: valid_token(token_input) or _token()},
+                )
+        schema = vol.Schema({vol.Optional(CONF_TOKEN): str})
+        return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)

@@ -12,6 +12,20 @@
       "confirm": {
         "title": "Klever gevonden",
         "description": "{name} ({address}) toevoegen? Pairing gebeurt automatisch. Zet de fiets in pairing-modus (Verbinden op het display)."
+      },
+      "reauth_confirm": {
+        "title": "Klever e-bike opnieuw koppelen",
+        "description": "De fiets wees het opgeslagen pairing-token af. Zet de fiets in pairing-modus (Verbinden op het display), laat het token leeg om een nieuw token te genereren en verzend. Of vul een bestaand token van 15 cijfers in.",
+        "data": {
+          "token": "Pairing-token (optioneel, 15 cijfers)"
+        }
+      },
+      "reconfigure": {
+        "title": "Klever e-bike opnieuw koppelen",
+        "description": "Zet de fiets in pairing-modus (Verbinden op het display), laat het token leeg om een nieuw token te genereren en verzend. Of vul een bestaand token van 15 cijfers in.",
+        "data": {
+          "token": "Pairing-token (optioneel, 15 cijfers)"
+        }
       }
     },
     "error": {

@@ -10,6 +10,8 @@ Pure logic without Home Assistant dependencies, so it is unit-testable.
 
 from __future__ import annotations
 
+import math
+
 # A single update adding more than this is treated as a glitch, not a ride.
 # Generous on purpose: the bike may have been out of BLE range for a whole
 # trip, in which case the trip counter legitimately jumps on reconnect.
@@ -22,14 +24,17 @@ class DistanceTracker:
     def __init__(
         self, total_km: float = 0.0, last_trip_km: float | None = None
     ) -> None:
-        self.total_km = float(total_km)
-        self.last_trip_km = last_trip_km
+        self.total_km = _clean(total_km) or 0.0
+        self.last_trip_km = _clean(last_trip_km)
 
     def update(self, trip_km: float) -> float:
         """Feed a new trip-distance reading; returns the total in km."""
-        trip_km = float(trip_km)
-        if trip_km < 0:
+        cleaned = _clean(trip_km)
+        if cleaned is None:
+            # Negative, NaN/inf or non-numeric reading: ignore it instead
+            # of poisoning the persisted total (NaN would stick forever).
             return self.total_km
+        trip_km = cleaned
         if self.last_trip_km is None:
             # First reading ever: baseline only, don't count a trip that
             # was already under way before the integration was installed.
@@ -54,10 +59,23 @@ class DistanceTracker:
 
     @classmethod
     def from_dict(cls, data: dict | None) -> DistanceTracker:
-        if not data:
+        """Restore from stored data; corrupt values fall back to 0/None."""
+        if not isinstance(data, dict):
             return cls()
-        last = data.get("last_trip_km")
         return cls(
-            total_km=float(data.get("total_km", 0.0)),
-            last_trip_km=None if last is None else float(last),
+            total_km=_clean(data.get("total_km")) or 0.0,
+            last_trip_km=_clean(data.get("last_trip_km")),
         )
+
+
+def _clean(value: object) -> float | None:
+    """A finite, non-negative float, or None for anything else."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number) or number < 0:
+        return None
+    return number

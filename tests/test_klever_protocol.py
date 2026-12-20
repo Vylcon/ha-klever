@@ -153,3 +153,186 @@ def test_distance_persistence_roundtrip():
     assert restored.total_km == 2.5
     assert restored.update(5.0) == 3.0
     assert distance.DistanceTracker.from_dict(None).total_km == 0.0
+
+
+# --- Edge cases / hardening -------------------------------------------------
+
+
+def test_token_validation_never_leaks_token():
+    for bad in ("123", "12345678901234a", "", None, 123456789012345):
+        with pytest.raises(ValueError) as excinfo:
+            protocol.build_start_auth(bad)
+        assert str(bad) not in str(excinfo.value) or bad in ("", None)
+    with pytest.raises(ValueError):
+        protocol.build_challenge_response(bytes([0xD0, 0x11]) + bytes(16), "short")
+
+
+def test_encrypt_step_rejects_bad_sizes():
+    with pytest.raises(ValueError):
+        protocol.encrypt_step(b"short", 0, b"x" * 16, const.NONCE0)
+    with pytest.raises(ValueError):
+        protocol.encrypt_step(const.KEY0, 0, b"x" * 17, const.NONCE0)
+    with pytest.raises(ValueError):
+        protocol.encrypt_step(const.KEY0, 0, b"x" * 16, b"short")
+
+
+def test_parse_data_battery_clamped():
+    assert protocol.parse_data(make_frame(battery=255))["battery"] == 100
+    assert protocol.parse_data(make_frame(battery=0))["battery"] == 0
+
+
+def test_distance_rejects_nan_inf_and_corrupt_store():
+    t = distance.DistanceTracker()
+    t.update(1.0)
+    assert t.update(float("nan")) == 0.0
+    assert t.update(float("inf")) == 0.0
+    assert t.update("not-a-number") == 0.0
+    assert t.update(2.0) == 1.0  # baseline intact
+    assert distance.DistanceTracker.from_dict("junk").total_km == 0.0
+    assert distance.DistanceTracker.from_dict({"total_km": "x"}).total_km == 0.0
+    assert distance.DistanceTracker.from_dict({"total_km": -5}).total_km == 0.0
+    restored = distance.DistanceTracker.from_dict(
+        {"total_km": 10, "last_trip_km": float("nan")}
+    )
+    assert restored.total_km == 10.0
+    assert restored.last_trip_km is None
+
+
+# --- Config-flow pure helpers (HA stubbed) ----------------------------------
+
+
+def _load_config_flow():
+    pytest.importorskip("voluptuous")
+    if "klever_pkg.config_flow" in sys.modules:
+        return sys.modules["klever_pkg.config_flow"]
+    ha = types.ModuleType("homeassistant")
+    components = types.ModuleType("homeassistant.components")
+    bt = types.ModuleType("homeassistant.components.bluetooth")
+    bt.BluetoothServiceInfoBleak = object
+    components.bluetooth = bt
+    entries = types.ModuleType("homeassistant.config_entries")
+
+    class _ConfigFlow:
+        def __init_subclass__(cls, domain=None, **kwargs):
+            super().__init_subclass__()
+
+    entries.ConfigFlow = _ConfigFlow
+    entries.ConfigEntry = object
+    entries.ConfigFlowResult = dict
+    sys.modules.setdefault("homeassistant", ha)
+    sys.modules.setdefault("homeassistant.components", components)
+    sys.modules.setdefault("homeassistant.components.bluetooth", bt)
+    sys.modules.setdefault("homeassistant.config_entries", entries)
+    return _load("config_flow")
+
+
+def test_normalize_address_forms():
+    cf = _load_config_flow()
+    assert cf.normalize_address("aa:bb:cc:dd:ee:ff") == "AA:BB:CC:DD:EE:FF"
+    assert cf.normalize_address("AA-BB-CC-DD-EE-FF") == "AA:BB:CC:DD:EE:FF"
+    assert cf.normalize_address("aabbccddeeff") == "AA:BB:CC:DD:EE:FF"
+    assert cf.normalize_address("not-a-mac") is None
+    assert cf.normalize_address("") is None
+    assert cf.normalize_address(None) is None
+    assert cf.normalize_address(123) is None
+
+
+def test_valid_token_helper():
+    cf = _load_config_flow()
+    assert cf.valid_token(" 123456789012345 ") == "123456789012345"
+    assert cf.valid_token("12345678901234") is None
+    assert cf.valid_token("12345678901234a") is None
+    assert cf.valid_token(None) is None
+
+
+# --- BLE client: E0 rejection, handshake, token never logged ----------------
+
+
+def _load_client():
+    pytest.importorskip("bleak")
+    pytest.importorskip("bleak_retry_connector")
+    return _load("klever_client")
+
+
+class _FakeBleClient:
+    """Scripted BLE client: answers writes like the bike would."""
+
+    def __init__(self, reject_auth=False):
+        self.is_connected = True
+        self.reject_auth = reject_auth
+        self.notify_cb = None
+        self.writes = []
+
+    async def start_notify(self, _uuid, cb):
+        self.notify_cb = cb
+
+    async def disconnect(self):
+        self.is_connected = False
+
+    async def write_gatt_char(self, _uuid, payload, response=True):
+        self.writes.append(bytes(payload))
+        if payload[:2] == bytes([0xCF, 0x10]):  # start auth
+            if self.reject_auth:
+                self.notify_cb(None, bytearray([0xE0, 0x01]))
+            else:
+                self.notify_cb(None, bytearray([0xD0, 0x11]) + bytearray(range(16)))
+        elif payload[:2] == bytes([0xD0, 0x11]):  # challenge response
+            self.notify_cb(None, bytearray([0xC0, 0x91]))
+        elif payload == bytes([0xC0, 0x01]):  # bike info request
+            self.notify_cb(
+                None, bytearray([0x92, 0x81]) + b"Klever N    " + bytearray(b"SN123")
+            )
+            self.notify_cb(None, bytearray([0x46, 0x01]) + bytearray(b"456   "))
+
+
+def test_client_e0_raises_auth_error_without_logging_token(caplog):
+    import asyncio
+    import logging
+
+    client_mod = _load_client()
+    fake = _FakeBleClient(reject_auth=True)
+
+    async def fake_establish(*args, **kwargs):
+        return fake
+
+    client_mod.establish_connection = fake_establish
+    token = "123456789012345"
+    bike = client_mod.KleverBike(
+        "AA:BB:CC:DD:EE:FF", token, lambda d: None, lambda c: None
+    )
+    with caplog.at_level(logging.DEBUG), pytest.raises(client_mod.KleverAuthError):
+        asyncio.run(bike.async_connect(object()))
+    assert token not in caplog.text
+    assert token not in repr(bike)
+    assert not bike.is_authenticated
+
+
+def test_client_handshake_success_and_serial_dedupe(caplog):
+    import asyncio
+    import logging
+
+    client_mod = _load_client()
+    fake = _FakeBleClient()
+
+    async def fake_establish(*args, **kwargs):
+        return fake
+
+    client_mod.establish_connection = fake_establish
+    token = "123456789012345"
+    seen = []
+    bike = client_mod.KleverBike(
+        "AA:BB:CC:DD:EE:FF", token, seen.append, lambda c: None
+    )
+
+    async def run():
+        await bike.async_connect(object())
+        assert bike.is_authenticated
+        # Repeated serial-suffix frame must not duplicate the suffix.
+        bike._handle_notify(None, bytearray([0x46, 0x01]) + bytearray(b"456   "))
+        await bike.async_disconnect()
+
+    with caplog.at_level(logging.DEBUG):
+        asyncio.run(run())
+    assert token not in caplog.text
+    assert bike._serial == "SN123456"
+    assert bike._model == "Klever N"

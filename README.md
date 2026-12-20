@@ -1,6 +1,6 @@
 # Klever e-bike for Home Assistant
 
-**Version:** 0.3.2
+**Version:** 0.3.3
 
 An unofficial custom integration that reads live data from a Klever e-bike over Bluetooth Low Energy (BLE) and exposes it as sensors in Home Assistant.
 
@@ -42,6 +42,16 @@ Tested on 20 December 2026 with a Klever N Rogue (BT firmware 1.1.0.0), Home Ass
 5. Home Assistant discovers the bike: Settings → Devices & services → Configure Klever → Submit.
 6. The pairing token is generated and stored automatically. No MAC or token to fill in files.
 7. Sensors appear immediately. After moving/switching off, HA reconnects automatically once the bike is back in range and on.
+
+### If pairing is rejected (reauth)
+
+If the bike rejects the stored token (for example after a bike reset or
+pairing with the app again), Home Assistant shows a reauth prompt under
+Settings → Devices & services. Put the bike in pairing mode (Connect on
+the display), leave the token empty to generate a new one, and submit.
+The same form is available any time via the integration's
+"Reconfigure" menu entry. The token is stored only in the config entry;
+it is never logged and is redacted from diagnostics.
 
 ### Enable logging (for troubleshooting)
 

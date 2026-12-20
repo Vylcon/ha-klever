@@ -17,6 +17,9 @@ PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Migrate v1 entries (address only) to v2 (address + pairing token)."""
+    if entry.version > 2:
+        # Entry was created by a newer version; refuse rather than guess.
+        return False
     if entry.version < 2:
         data = dict(entry.data)
         if not data.get(CONF_TOKEN):
@@ -30,12 +33,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = KleverCoordinator(hass, entry)
     await coordinator.async_start()
     entry.runtime_data = coordinator
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except BaseException:
+        # Don't leak the background connection task on a failed setup.
+        await coordinator.async_stop()
+        raise
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unload_ok:
-        await entry.runtime_data.async_stop()
+    coordinator = getattr(entry, "runtime_data", None)
+    if unload_ok and coordinator is not None:
+        await coordinator.async_stop()
     return unload_ok

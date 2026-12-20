@@ -4,6 +4,17 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.3] - 2026-12-20
+
+### Added
+- Reauth flow: when the bike rejects authentication (E0, e.g. after a bike reset or re-pairing with the app), Home Assistant now prompts to re-pair instead of retrying forever. Put the bike in pairing mode, leave the token empty for a fresh one, or enter an existing 15-digit token. The same form is available via "Reconfigure".
+- Manual setup accepts MAC addresses with dashes or without separators, any case.
+
+### Fixed / hardened
+- E0 rejection now aborts the handshake immediately instead of waiting out the 15 s timeout, and starts reauth only once until the next successful connect.
+- Security review of token handling: the token is never logged (BLE/write errors log only the exception type, since stack errors can embed the written payload), the MAC address is no longer in the entry title or info logs, and diagnostics also redact the entry title (old entries could carry the MAC there).
+- Edge cases: invalid/missing stored token triggers reauth instead of a bad handshake loop; corrupt total-distance store data falls back to 0 instead of breaking setup; NaN/inf/negative distance readings are ignored; battery percentage is clamped to 100; protocol helpers reject malformed tokens/keys instead of truncating; serial suffix no longer duplicates on reconnect; failed platform setup no longer leaks the background task; stopping a half-started coordinator no longer overwrites the stored total.
+
 ## [0.3.2] - 2026-12-20
 
 ### Fixed
