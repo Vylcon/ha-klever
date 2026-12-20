@@ -57,6 +57,8 @@ class KleverBike:
         self._client: BleakClient | None = None
         self._authenticated = asyncio.Event()
         self._auth_rejected = asyncio.Event()
+        self._handshake_failed = asyncio.Event()
+        self._connect_lock = asyncio.Lock()
         self._poll_task: asyncio.Task | None = None
         self._background_tasks: set[asyncio.Task] = set()
         self._model = ""
@@ -72,6 +74,11 @@ class KleverBike:
         return self._authenticated.is_set()
 
     async def async_connect(self, device: BLEDevice) -> None:
+        """Connect and run the handshake (serialized against disconnect)."""
+        async with self._connect_lock:
+            await self._async_connect_locked(device)
+
+    async def _async_connect_locked(self, device: BLEDevice) -> None:
         """Connect and run the handshake.
 
         Raises KleverAuthError on an E0 rejection (fast, no 15 s timeout),
@@ -83,6 +90,7 @@ class KleverBike:
 
         self._authenticated.clear()
         self._auth_rejected.clear()
+        self._handshake_failed.clear()
         self._model = ""
         self._serial = ""
         try:
@@ -95,17 +103,17 @@ class KleverBike:
             )
             await self._client.start_notify(TX_UUID, self._handle_notify)
             await asyncio.sleep(0.1)
-            await self._send(build_start_auth(self._token))
+            await self._send(build_start_auth(self._token), raise_on_error=True)
             await self._wait_for_auth()
         except KleverAuthError:
-            await self.async_disconnect()
+            await self._async_disconnect_locked()
             raise
         except TimeoutError as err:
-            await self.async_disconnect()
+            await self._async_disconnect_locked()
             raise ConnectionError("Handshake time-out") from err
         except BaseException:
             # Never leak a half-open BLE connection on failure/cancel.
-            await self.async_disconnect()
+            await self._async_disconnect_locked()
             raise
 
         self._poll_task = asyncio.create_task(self._poll_loop())
@@ -115,21 +123,28 @@ class KleverBike:
         """Wait for auth success, E0 rejection, or timeout, whichever is first."""
         auth_task = asyncio.ensure_future(self._authenticated.wait())
         reject_task = asyncio.ensure_future(self._auth_rejected.wait())
+        failed_task = asyncio.ensure_future(self._handshake_failed.wait())
         try:
             done, _pending = await asyncio.wait(
-                {auth_task, reject_task},
+                {auth_task, reject_task, failed_task},
                 timeout=AUTH_TIMEOUT,
                 return_when=asyncio.FIRST_COMPLETED,
             )
         finally:
-            for task in (auth_task, reject_task):
+            for task in (auth_task, reject_task, failed_task):
                 task.cancel()
         if reject_task in done and not self._authenticated.is_set():
             raise KleverAuthError("Bike rejected authentication (E0)")
+        if failed_task in done and not self._authenticated.is_set():
+            raise ConnectionError("Handshake write failed")
         if not done:
             raise TimeoutError
 
     async def async_disconnect(self) -> None:
+        async with self._connect_lock:
+            await self._async_disconnect_locked()
+
+    async def _async_disconnect_locked(self) -> None:
         poll_task, self._poll_task = self._poll_task, None
         if poll_task and poll_task is not asyncio.current_task():
             poll_task.cancel()
@@ -148,8 +163,10 @@ class KleverBike:
         self._authenticated.clear()
         self._client = None
 
-    async def _send(self, payload: bytes) -> None:
+    async def _send(self, payload: bytes, *, raise_on_error: bool = False) -> None:
         if self._client is None or not self._client.is_connected:
+            if raise_on_error:
+                raise ConnectionError("Not connected")
             return
         try:
             await self._client.write_gatt_char(RX_UUID, payload, response=True)
@@ -157,6 +174,17 @@ class KleverBike:
             # Type only: the error text may embed the written payload,
             # which during the handshake contains the pairing token.
             _LOGGER.debug("Write failed (%s)", type(err).__name__)
+            if raise_on_error:
+                raise ConnectionError("Write failed") from None
+
+    async def _send_challenge_response(self, frame: bytes) -> None:
+        try:
+            await self._send(
+                build_challenge_response(frame, self._token), raise_on_error=True
+            )
+        except (ConnectionError, ValueError) as err:
+            _LOGGER.debug("Challenge response failed (%s)", type(err).__name__)
+            self._handshake_failed.set()
 
     def _spawn(self, coro) -> None:
         task = asyncio.ensure_future(coro)
@@ -186,11 +214,11 @@ class KleverBike:
             return
         b0, b1 = frame[0], frame[1]
 
-        if b0 == 0xD0 and len(frame) >= 18:
+        if b0 == 0xD0 and len(frame) >= 18 and not self.is_authenticated:
             _LOGGER.debug("Challenge received, computing response")
-            self._spawn(self._send(build_challenge_response(frame, self._token)))
+            self._spawn(self._send_challenge_response(frame))
 
-        elif b0 == 0xE0:
+        elif b0 == 0xE0 and not self.is_authenticated:
             # No token material in the log; the coordinator turns this into
             # a reauth prompt via KleverAuthError.
             _LOGGER.debug("Bike rejected authentication (E0 %02X)", b1)
@@ -201,18 +229,20 @@ class KleverBike:
             self._authenticated.set()
             self._spawn(self._send(BIKE_INFO_REQUEST))
 
-        elif b0 == 0x92 and b1 == 0x81 and len(frame) >= 14:
+        elif b0 == 0x92 and b1 == 0x81 and len(frame) >= 14 and self.is_authenticated:
             self._model = printable(frame[2:14]).strip()
             self._serial = printable(frame[14:]).strip()
 
-        elif b0 == 0x46 and b1 == 0x01 and len(frame) >= 8:
+        elif b0 == 0x46 and b1 == 0x01 and len(frame) >= 8 and self.is_authenticated:
             suffix = printable(frame[2:8]).strip()
             # The info request runs on every connect; don't keep appending
             # the same serial suffix on reconnects/repeated frames.
             if suffix and not self._serial.endswith(suffix):
                 self._serial += suffix
 
-        elif b0 == 0xD2 and b1 == 0x83:
+        elif b0 == 0xD2 and b1 == 0x83 and self.is_authenticated:
+            # Data before authentication is ignored: it must not feed
+            # sensors or the persistent total-distance tracker.
             try:
                 parsed = parse_data(frame[2:])
             except ValueError as err:

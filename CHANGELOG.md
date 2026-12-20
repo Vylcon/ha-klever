@@ -4,6 +4,11 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.4] - 2026-12-20
+
+### Fixed / hardened
+- BLE client: data/model/serial frames before authentication are ignored (they no longer feed sensors or the total-distance tracker), handshake write failures fail fast instead of waiting out the 15 s timeout, connect/disconnect are serialized with a lock, and stray challenge/E0 frames after authentication are ignored. Tests: 22 passed.
+
 ## [0.3.3] - 2026-12-20
 
 ### Added

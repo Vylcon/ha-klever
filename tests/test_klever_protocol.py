@@ -336,3 +336,38 @@ def test_client_handshake_success_and_serial_dedupe(caplog):
     assert token not in caplog.text
     assert bike._serial == "SN123456"
     assert bike._model == "Klever N"
+
+
+def test_client_ignores_data_before_auth():
+    client_mod = _load_client()
+    seen = []
+    bike = client_mod.KleverBike(
+        "AA:BB:CC:DD:EE:FF", "123456789012345", seen.append, lambda c: None
+    )
+    bike._handle_notify(None, bytearray([0xD2, 0x83]) + bytearray(make_frame()))
+    assert seen == []
+    assert bike.data == {}
+
+
+def test_client_write_failure_fails_fast_not_timeout():
+    import asyncio
+
+    from bleak.exc import BleakError
+
+    client_mod = _load_client()
+
+    class FailingClient(_FakeBleClient):
+        async def write_gatt_char(self, _uuid, payload, response=True):
+            raise BleakError("boom with payload")
+
+    fake = FailingClient()
+
+    async def fake_establish(*args, **kwargs):
+        return fake
+
+    client_mod.establish_connection = fake_establish
+    bike = client_mod.KleverBike(
+        "AA:BB:CC:DD:EE:FF", "123456789012345", lambda d: None, lambda c: None
+    )
+    with pytest.raises(ConnectionError):
+        asyncio.run(asyncio.wait_for(bike.async_connect(object()), timeout=2))
