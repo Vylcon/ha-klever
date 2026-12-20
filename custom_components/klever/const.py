@@ -2,7 +2,7 @@
 """Constanten voor de Klever-integratie."""
 
 DOMAIN = "klever"
-VERSION = "0.3.13"
+VERSION = "0.3.14"
 
 CONF_ADDRESS = "address"
 CONF_TOKEN = "token"  # noqa: S105 - config key name, not a secret

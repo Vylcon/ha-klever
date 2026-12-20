@@ -73,7 +73,7 @@
         "name": "Ritduur"
       },
       "total_distance_km": {
-        "name": "Totale afstand"
+        "name": "Afstand sinds installatie"
       }
     },
     "binary_sensor": {

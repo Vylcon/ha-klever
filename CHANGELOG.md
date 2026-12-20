@@ -4,6 +4,11 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.14] - 2026-12-20
+
+### Changed
+- Renamed the "Total distance" / "Totale afstand" sensor to "Distance since installation" / "Afstand sinds installatie": it counts from 0 km at installation (the bike only reports trip distance), it is not the bike's lifetime odometer total. Existing entity IDs are unchanged.
+
 ## [0.3.13] - 2026-12-20
 
 ### Fixed

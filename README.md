@@ -1,6 +1,6 @@
 # Klever e-bike for Home Assistant
 
-**Version:** 0.3.13
+**Version:** 0.3.14
 
 An unofficial custom integration that reads live data from a Klever e-bike over Bluetooth Low Energy (BLE) and exposes it as sensors in Home Assistant.
 
@@ -22,7 +22,7 @@ Based on the original work by [v12345vtm/MyKlever_Ebike_HomeAssistant_](https://
 | Cadence | rpm |
 | Trip distance | km, resets on a new trip |
 | Trip time | seconds |
-| Total distance | km, lifetime total accumulated and persisted by the integration (the bike only reports trip distance); keeps its last value while disconnected. Counting starts at installation. |
+| Distance since installation | km counted by Home Assistant **since you installed this integration** — **not** the bike's lifetime odometer total. The bike only reports trip distance, so this sensor starts at 0 km at installation and adds up trip-distance increases from then on; it is persisted across restarts and keeps its last value while disconnected. |
 
 ## Requirements
 
@@ -66,7 +66,11 @@ logger:
 
 Entity IDs below assume the default device/entity names
 (`sensor.klever_e_bike_batterij`, `..._ritafstand`, `..._totale_afstand`,
-`binary_sensor.klever_e_bike_verbonden`); adjust if yours differ.
+`binary_sensor.klever_e_bike_verbonden`); adjust if yours differ. Note: the
+distance sensor was renamed to "Distance since installation" /
+"Afstand sinds installatie" in v0.3.14 — existing installs keep the
+`..._totale_afstand` entity ID, new installs may get
+`..._afstand_sinds_installatie` instead.
 
 Dashboard card:
 
@@ -418,7 +422,7 @@ automation:
 
 The bike does not report capacity or charge cycles, so health can only be
 tracked as a trend: how much battery % a typical trip uses over the months.
-Long-term statistics on the battery and total-distance sensors make that
+Long-term statistics on the battery and distance-since-installation sensors make that
 visible on a dashboard:
 
 ```yaml

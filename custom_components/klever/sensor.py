@@ -113,7 +113,7 @@ SENSORS: tuple[SensorEntityDescription, ...] = (
         # last value while the bike is disconnected.
         key="total_distance_km",
         translation_key="total_distance_km",
-        name="Totale afstand",
+        name="Afstand sinds installatie",
         icon="mdi:counter",
         device_class=SensorDeviceClass.DISTANCE,
         native_unit_of_measurement=UnitOfLength.KILOMETERS,
