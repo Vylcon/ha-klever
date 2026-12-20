@@ -37,8 +37,10 @@ Getest op 20 december 2026 met een Klever N Rogue (BT firmware 1.1.0.0), Home As
 1. HACS → Integraties → Aangepaste repositories → voeg `Vylcon/ha-klever` toe als Integratie.
 2. Installeer "Klever e-bike" en herstart Home Assistant.
 3. Zet de fiets aan en sluit de Klever-app (één BLE-verbinding tegelijk).
-4. Home Assistant ontdekt de fiets via Bluetooth: Instellingen → Apparaten en diensten → Klever configureren.
-5. Pairing-token wordt automatisch gegenereerd. Geen MAC of token in bestanden invullen.
+4. Zet de fiets in pairing-modus (Verbinden op het display). Alleen dan adverteert hij via Bluetooth.
+5. Home Assistant ontdekt de fiets: Instellingen → Apparaten en diensten → Klever configureren → Verzend.
+6. Pairing-token wordt automatisch gegenereerd en opgeslagen. Geen MAC of token in bestanden invullen.
+7. Sensoren verschijnen direct. Na verplaatsen/uitzetten herverbindt HA automatisch zodra de fiets weer in bereik en aan staat.
 
 ### Logging inschakelen (bij problemen)
 
