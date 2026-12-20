@@ -1,6 +1,6 @@
 # Klever e-bike for Home Assistant
 
-**Version:** 0.3.14
+**Version:** 0.3.15
 
 An unofficial custom integration that reads live data from a Klever e-bike over Bluetooth Low Energy (BLE) and exposes it as sensors in Home Assistant.
 
@@ -22,7 +22,7 @@ Based on the original work by [v12345vtm/MyKlever_Ebike_HomeAssistant_](https://
 | Cadence | rpm |
 | Trip distance | km, resets on a new trip |
 | Trip time | seconds |
-| Distance since installation | km counted by Home Assistant **since you installed this integration** — **not** the bike's lifetime odometer total. The bike only reports trip distance, so this sensor starts at 0 km at installation and adds up trip-distance increases from then on; it is persisted across restarts and keeps its last value while disconnected. |
+| Distance since installation | km counted by Home Assistant **since you installed this integration** — **not** the bike's lifetime odometer total. The bike only reports trip distance, so this sensor starts at 0 km at installation and adds up trip-distance increases from then on; it is persisted across restarts and keeps its last value while disconnected. Want it to match your bike display odometer? Set an offset: Settings → Devices & services → Klever e-bike → Configure → **Odometer offset (km)**. If the sensor shows 0 km, enter the total shown on your bike display; otherwise enter display total minus the current sensor value. Default offset is 0. |
 
 ## Requirements
 

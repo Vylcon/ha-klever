@@ -81,5 +81,16 @@
         "name": "Connected"
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Klever options",
+        "description": "Odometer offset: added to the distance counted since installation, so the sensor can match the total on your bike display. If the sensor shows 0 km, enter the display total; otherwise enter display total minus the current sensor value. Leave at 0 to count from installation only.",
+        "data": {
+          "odometer_offset_km": "Odometer offset (km)"
+        }
+      }
+    }
   }
 }

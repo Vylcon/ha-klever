@@ -81,5 +81,16 @@
         "name": "Verbonden"
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Klever-opties",
+        "description": "Kilometerteller-offset: wordt opgeteld bij de afstand sinds installatie, zodat de sensor overeenkomt met het totaal op je fietsdisplay. Staat de sensor op 0 km, vul dan het displaytotaal in; anders displaytotaal min de huidige sensorwaarde. Laat op 0 om alleen vanaf installatie te tellen.",
+        "data": {
+          "odometer_offset_km": "Kilometerteller-offset (km)"
+        }
+      }
+    }
   }
 }

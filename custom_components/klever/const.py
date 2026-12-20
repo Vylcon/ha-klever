@@ -2,9 +2,10 @@
 """Constanten voor de Klever-integratie."""
 
 DOMAIN = "klever"
-VERSION = "0.3.14"
+VERSION = "0.3.15"
 
 CONF_ADDRESS = "address"
+CONF_ODOMETER_OFFSET_KM = "odometer_offset_km"
 CONF_TOKEN = "token"  # noqa: S105 - config key name, not a secret
 
 SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"

@@ -15,10 +15,22 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.helpers import selector
 
-from .const import CONF_ADDRESS, CONF_TOKEN, DOMAIN, SERVICE_UUID
+from .const import (
+    CONF_ADDRESS,
+    CONF_ODOMETER_OFFSET_KM,
+    CONF_TOKEN,
+    DOMAIN,
+    SERVICE_UUID,
+)
+from .distance import MAX_TOTAL_KM, clean_offset
 
 MAC_PATTERN = re.compile(r"([0-9A-F]{2}:){5}[0-9A-F]{2}")
 TOKEN_PATTERN = re.compile(r"[0-9]{15}")
@@ -84,6 +96,10 @@ def valid_token(raw: Any) -> str | None:
 
 class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 2
+
+    @staticmethod
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return KleverOptionsFlow()
 
     def __init__(self) -> None:
         super().__init__()
@@ -217,3 +233,37 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
         schema = vol.Schema({vol.Optional(CONF_TOKEN): _token_selector()})
         return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)
+
+
+class KleverOptionsFlow(OptionsFlow):
+    """Options: odometer offset (start value) for the distance sensor."""
+
+    async def async_step_init(self, user_input=None) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(
+                title="",
+                data={
+                    CONF_ODOMETER_OFFSET_KM: clean_offset(
+                        user_input.get(CONF_ODOMETER_OFFSET_KM, 0)
+                    )
+                },
+            )
+        current = clean_offset(
+            self.config_entry.options.get(CONF_ODOMETER_OFFSET_KM, 0)
+        )
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_ODOMETER_OFFSET_KM, default=current
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0,
+                        max=MAX_TOTAL_KM,
+                        step=0.1,
+                        unit_of_measurement="km",
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                )
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)

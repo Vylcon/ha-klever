@@ -31,8 +31,15 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
-from .const import CONF_ADDRESS, CONF_TOKEN, DOMAIN, RETRY_INTERVAL, SEEN_TIMEOUT
-from .distance import DistanceTracker
+from .const import (
+    CONF_ADDRESS,
+    CONF_ODOMETER_OFFSET_KM,
+    CONF_TOKEN,
+    DOMAIN,
+    RETRY_INTERVAL,
+    SEEN_TIMEOUT,
+)
+from .distance import DistanceTracker, clean_offset, display_total
 from .klever_client import KleverAuthError, KleverBike
 
 _LOGGER = logging.getLogger(__name__)
@@ -59,6 +66,10 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._on_data,
             self._on_connection_change,
         )
+        # User-set start value (options flow): added to the counted
+        # distance so the sensor can match the bike display odometer.
+        # Default 0; never hardcoded per bike.
+        self.offset_km = clean_offset(entry.options.get(CONF_ODOMETER_OFFSET_KM, 0))
         self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.distance")
         self.distance = DistanceTracker()
         self._seen = asyncio.Event()
@@ -79,7 +90,9 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             stored = None
         self.distance = DistanceTracker.from_dict(stored)
         self._loaded = True
-        self.data = {"total_distance_km": self.distance.total_km}
+        self.data = {
+            "total_distance_km": display_total(self.distance.total_km, self.offset_km)
+        }
 
         if not self._token_valid or not self._address_valid:
             # A missing/corrupt token or address can never authenticate;
@@ -182,7 +195,9 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         merged = dict(data)
         if "distance_km" in merged:
             before = self.distance.total_km
-            merged["total_distance_km"] = self.distance.update(merged["distance_km"])
+            merged["total_distance_km"] = display_total(
+                self.distance.update(merged["distance_km"]), self.offset_km
+            )
             if self.distance.total_km != before:
                 self._store.async_delay_save(self.distance.to_dict, 30)
         self.async_set_updated_data(merged)

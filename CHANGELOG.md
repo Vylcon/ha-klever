@@ -4,6 +4,11 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.15] - 2026-12-20
+
+### Added
+- Options flow with an adjustable odometer offset (start value, default 0 km): added to the distance counted since installation so the sensor can match the total on the bike display. Settings → Devices & services → Klever e-bike → Configure.
+
 ## [0.3.14] - 2026-12-20
 
 ### Changed

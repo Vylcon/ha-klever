@@ -69,6 +69,16 @@ class DistanceTracker:
         )
 
 
+def clean_offset(value: object) -> float:
+    """A user-set odometer offset in km; invalid values fall back to 0."""
+    return _clean(value) or 0.0
+
+
+def display_total(total_km: float, offset_km: float) -> float:
+    """Distance-since-installation plus the user's odometer offset."""
+    return min(MAX_TOTAL_KM, round(total_km + clean_offset(offset_km), 5))
+
+
 def _clean(value: object) -> float | None:
     """A finite, non-negative float, or None for anything else."""
     if isinstance(value, bool) or value is None:

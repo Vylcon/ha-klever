@@ -217,6 +217,7 @@ def _load_config_flow():
             super().__init_subclass__()
 
     entries.ConfigFlow = _ConfigFlow
+    entries.OptionsFlow = object
     entries.ConfigEntry = object
     entries.ConfigFlowResult = dict
     sys.modules.setdefault("homeassistant", ha)
@@ -237,6 +238,20 @@ def _load_config_flow():
     class _TextSelectorType:
         PASSWORD = "password"
 
+    class _NumberSelector:
+        def __init__(self, config=None):
+            self.config = config
+
+    class _NumberSelectorConfig:
+        def __init__(self, **kwargs):
+            self.__dict__.update(kwargs)
+
+    class _NumberSelectorMode:
+        BOX = "box"
+
+    sel.NumberSelector = _NumberSelector
+    sel.NumberSelectorConfig = _NumberSelectorConfig
+    sel.NumberSelectorMode = _NumberSelectorMode
     sel.TextSelector = _TextSelector
     sel.TextSelectorConfig = _TextSelectorConfig
     sel.TextSelectorType = _TextSelectorType
@@ -570,3 +585,14 @@ def test_repo_ships_no_binary_blobs_and_ci_is_least_privilege():
     workflow = (ROOT / ".github" / "workflows" / "validate.yml").read_text()
     assert "permissions:\n  contents: read" in workflow
     assert "timeout-minutes:" in workflow
+
+
+def test_odometer_offset():
+    assert distance.clean_offset(0) == 0.0
+    assert distance.clean_offset("12.5") == 12.5
+    assert distance.clean_offset(-1) == 0.0
+    assert distance.clean_offset("junk") == 0.0
+    assert distance.clean_offset(float("nan")) == 0.0
+    assert distance.display_total(2.5, 100) == 102.5
+    assert distance.display_total(2.5, 0) == 2.5
+    assert distance.display_total(999_999.0, 999_999.0) == 1_000_000.0
