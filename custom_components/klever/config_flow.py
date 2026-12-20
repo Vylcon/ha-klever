@@ -157,7 +157,7 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
         if getter is not None:
             try:
                 return getter()
-            except Exception:  # noqa: BLE001, S110 - fall through to context lookup
+            except Exception:
                 pass
         entry_id = self.context.get("entry_id")
         if entry_id:

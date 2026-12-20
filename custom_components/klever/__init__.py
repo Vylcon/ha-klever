@@ -31,7 +31,11 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Geen first refresh: de setup mag niet falen omdat de fiets uit staat.
     coordinator = KleverCoordinator(hass, entry)
-    await coordinator.async_start()
+    try:
+        await coordinator.async_start()
+    except BaseException:
+        await coordinator.async_stop()
+        raise
     entry.runtime_data = coordinator
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

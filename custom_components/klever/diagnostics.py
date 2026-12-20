@@ -21,7 +21,7 @@ TO_REDACT = {CONF_TOKEN, CONF_ADDRESS, "serial", "address", "token", "title"}
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
-    coordinator: KleverCoordinator = entry.runtime_data
+    coordinator: KleverCoordinator | None = getattr(entry, "runtime_data", None)
     return async_redact_data(
         {
             "integration_version": VERSION,
@@ -29,9 +29,9 @@ async def async_get_config_entry_diagnostics(
                 "title": entry.title,
                 "data": dict(entry.data),
             },
-            "connected": coordinator.bike.is_authenticated,
-            "total_distance_km": coordinator.distance.total_km,
-            "last_data": dict(coordinator.data),
+            "connected": bool(coordinator and coordinator.bike.is_authenticated),
+            "total_distance_km": coordinator.distance.total_km if coordinator else None,
+            "last_data": dict(coordinator.data) if coordinator else {},
         },
         TO_REDACT,
     )

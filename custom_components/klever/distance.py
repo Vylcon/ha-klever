@@ -40,12 +40,9 @@ class DistanceTracker:
             # was already under way before the integration was installed.
             self.last_trip_km = trip_km
             return self.total_km
-        if trip_km >= self.last_trip_km:
-            delta = trip_km - self.last_trip_km
-        else:
-            # Trip counter reset: a new trip started and has already
-            # covered trip_km since the reset.
-            delta = trip_km
+        # Trip counter reset (trip_km < last): a new trip started and
+        # has already covered trip_km since the reset.
+        delta = trip_km - self.last_trip_km if trip_km >= self.last_trip_km else trip_km
         if delta > MAX_DELTA_KM:
             # Glitch: ignore it and keep the baseline, otherwise the next
             # normal reading would look like a trip reset and double-count.

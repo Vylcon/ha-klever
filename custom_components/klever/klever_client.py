@@ -9,6 +9,7 @@ was written (which, during the handshake, contains the token).
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -148,17 +149,15 @@ class KleverBike:
         poll_task, self._poll_task = self._poll_task, None
         if poll_task and poll_task is not asyncio.current_task():
             poll_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await poll_task
-            except asyncio.CancelledError:
-                pass
         for task in list(self._background_tasks):
             task.cancel()
         self._background_tasks.clear()
         if self._client and self._client.is_connected:
             try:
                 await self._client.disconnect()
-            except Exception as err:  # noqa: BLE001 - cleanup must not raise
+            except Exception as err:
                 _LOGGER.debug("Disconnect failed (%s)", type(err).__name__)
         self._authenticated.clear()
         self._client = None
@@ -203,7 +202,7 @@ class KleverBike:
                 await asyncio.sleep(POLL_INTERVAL)
         except asyncio.CancelledError:
             raise
-        except Exception as err:  # noqa: BLE001 - poll loop must not die silently
+        except Exception as err:
             _LOGGER.debug("Poll loop stopped (%s)", type(err).__name__)
             self._authenticated.clear()
             self._on_connection_change(False)

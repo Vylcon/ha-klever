@@ -15,6 +15,7 @@ reauth-pending flag.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 from typing import Any
@@ -67,7 +68,7 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Start the background task. Does not block or raise."""
         try:
             stored = await self._store.async_load()
-        except Exception as err:  # noqa: BLE001 - corrupt store must not break setup
+        except Exception as err:
             _LOGGER.warning(
                 "Could not load stored total distance (%s), starting at 0",
                 type(err).__name__,
@@ -104,16 +105,20 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._cancel_bt = None
         if self._task:
             self._task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._task
-            except asyncio.CancelledError:
-                pass
             self._task = None
         await self.bike.async_disconnect()
         if self._loaded:
             # Only persist after a successful load, otherwise stopping a
             # half-started coordinator would overwrite the total with 0.
-            await self._store.async_save(self.distance.to_dict())
+            try:
+                await self._store.async_save(self.distance.to_dict())
+            except Exception as err:
+                # A failed save must not break unload/reload.
+                _LOGGER.warning(
+                    "Could not save total distance (%s)", type(err).__name__
+                )
 
     def _start_reauth(self) -> None:
         """Start the reauth flow once until the next successful connect."""
@@ -129,7 +134,7 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     await self._try_connect()
                 except asyncio.CancelledError:
                     raise
-                except Exception as err:  # noqa: BLE001 - loop must keep running
+                except Exception as err:
                     # Type only: exception text may contain BLE payloads.
                     _LOGGER.error(
                         "Unexpected error in Klever connection (%s)",

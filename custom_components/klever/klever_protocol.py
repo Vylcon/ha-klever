@@ -27,7 +27,7 @@ def _validate_token(token: str) -> bytes:
 
 
 def encrypt_step(key: bytes, counter: int, data: bytes, nonce: bytes) -> bytes:
-    """AES-CTR-achtige stap: keystream XOR data (zelfde als encryptStep in de sketch)."""
+    """AES-CTR-like step: keystream XOR data (as encryptStep in the sketch)."""
     if not isinstance(counter, int) or isinstance(counter, bool) or counter < 0:
         raise ValueError("Counter must be a non-negative integer")
     if len(key) != 16 or len(nonce) != 16:
@@ -39,7 +39,7 @@ def encrypt_step(key: bytes, counter: int, data: bytes, nonce: bytes) -> bytes:
     block = nonce[:12] + ((base + counter) & 0xFFFFFFFF).to_bytes(4, "big")
     encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
     keystream = encryptor.update(block) + encryptor.finalize()
-    return bytes(k ^ d for k, d in zip(keystream, data))
+    return bytes(k ^ d for k, d in zip(keystream, data, strict=False))
 
 
 def build_start_auth(token: str) -> bytes:

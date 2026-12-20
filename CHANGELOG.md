@@ -4,6 +4,11 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.8] - 2026-12-20
+
+### Fixed / hardened
+- CI validation workflow (pytest + ruff, hassfest, HACS) and pyproject ruff config (E/F/I/UP/B/SIM/RUF, all clean). Diagnostics no longer crash when runtime_data is missing, a failed coordinator start cleans up after itself, and a failed total-distance save no longer breaks unload. Tests: 26 passed.
+
 ## [0.3.7] - 2026-12-20
 
 ### Fixed / hardened
