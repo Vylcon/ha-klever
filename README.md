@@ -1,6 +1,6 @@
 # Klever e-bike for Home Assistant
 
-**Version:** 0.3.0
+**Version:** 0.3.1
 
 An unofficial custom integration that reads live data from a Klever e-bike over Bluetooth Low Energy (BLE) and exposes it as sensors in Home Assistant.
 
@@ -165,6 +165,355 @@ automation:
             Trip finished: {{ states('sensor.klever_e_bike_ritafstand') }} km,
             battery {{ states('sensor.klever_e_bike_batterij') }}%,
             total {{ states('sensor.klever_e_bike_totale_afstand') }} km.
+```
+
+### More ideas: range, theft alarm, maintenance, smart charging & more
+
+The examples below build on the same entities. Replace the placeholders with
+your own: `notify.mobile_app_your_phone`, `switch.klever_charger` (a smart
+plug on the charger), `light.garage`, `weather.home`,
+`sensor.solar_surplus` and `sensor.electricity_price`. Helpers used below
+(`input_boolean`, `input_number`) can be created in
+Settings → Devices & services → Helpers, or in YAML as shown.
+
+#### Estimated range (calibrate to your bike)
+
+The bike does not report range, so estimate it from battery %. Set
+`full_range_km` to what you really get on a full charge in your usual assist
+mode, and the estimate follows the battery. Cold weather cuts range, so the
+template shaves off a bit below 5 °C if you have a weather entity.
+
+```yaml
+template:
+  - sensor:
+      - name: "Klever estimated range"
+        unique_id: klever_estimated_range
+        unit_of_measurement: "km"
+        device_class: distance
+        icon: mdi:map-marker-distance
+        availability: >
+          {{ states('sensor.klever_e_bike_batterij') | is_number }}
+        state: >
+          {% set full_range_km = 60 %}
+          {% set battery = states('sensor.klever_e_bike_batterij') | float(0) %}
+          {% set temp = state_attr('weather.home', 'temperature') | float(15) %}
+          {% set cold_factor = 0.85 if temp < 5 else 1.0 %}
+          {{ (full_range_km * battery / 100 * cold_factor) | round(0) }}
+```
+
+Morning commute check — warn at 07:00 if the estimated range is under your
+round trip (adjust time and kilometres):
+
+```yaml
+automation:
+  - alias: "Klever range check before commute"
+    trigger:
+      - platform: time
+        at: "07:00:00"
+    condition:
+      - condition: numeric_state
+        entity_id: sensor.klever_estimated_range
+        below: 35
+    action:
+      - service: notify.mobile_app_your_phone
+        data:
+          title: "Klever range low"
+          message: >
+            Estimated range {{ states('sensor.klever_estimated_range') }} km,
+            battery {{ states('sensor.klever_e_bike_batterij') }}%.
+```
+
+#### Theft / movement alarm
+
+Alert if the bike connects or starts moving at night, or while nobody is
+home. Note the bike only connects when it is switched on and in Bluetooth
+range, so this catches someone powering it on near the house — it is not a
+GPS tracker.
+
+```yaml
+automation:
+  - alias: "Klever movement alarm"
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.klever_e_bike_verbonden
+        to: "on"
+      - platform: numeric_state
+        entity_id: sensor.klever_e_bike_snelheid
+        above: 3
+    condition:
+      - condition: or
+        conditions:
+          - condition: time
+            after: "23:00:00"
+            before: "06:00:00"
+          - condition: state
+            entity_id: group.family
+            state: "not_home"
+    action:
+      - service: notify.mobile_app_your_phone
+        data:
+          title: "Klever alarm"
+          message: "The Klever connected or moved while it should be parked."
+          data:
+            push:
+              sound:
+                name: default
+                critical: 1
+                volume: 1.0
+```
+
+#### Maintenance reminder every 500 km
+
+Chain, tyres, brake pads: get a reminder every 500 km on the persistent
+total. Create the helper once, set it to the current total after each
+service (or use the dashboard button below).
+
+```yaml
+input_number:
+  klever_last_service_km:
+    name: Klever last service (km)
+    min: 0
+    max: 100000
+    step: 1
+    mode: box
+
+template:
+  - sensor:
+      - name: "Klever km since service"
+        unique_id: klever_km_since_service
+        unit_of_measurement: "km"
+        device_class: distance
+        icon: mdi:wrench
+        state: >
+          {{ (states('sensor.klever_e_bike_totale_afstand') | float(0)
+              - states('input_number.klever_last_service_km') | float(0))
+             | round(1) }}
+
+automation:
+  - alias: "Klever maintenance due"
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.klever_km_since_service
+        above: 500
+    action:
+      - service: notify.mobile_app_your_phone
+        data:
+          title: "Klever maintenance due"
+          message: >
+            {{ states('sensor.klever_km_since_service') }} km since the last
+            service — check chain, tyres and brake pads.
+```
+
+Reset after servicing, from a dashboard button:
+
+```yaml
+type: button
+name: "Klever serviced"
+icon: mdi:wrench-check
+tap_action:
+  action: call-service
+  service: input_number.set_value
+  service_data:
+    entity_id: input_number.klever_last_service_km
+    value: "{{ states('sensor.klever_e_bike_totale_afstand') | float(0) }}"
+```
+
+#### Smart charging (solar surplus / cheap tariff)
+
+With the charger on a smart plug, charge only when there is solar surplus or
+the price is low, and stop at 80% for everyday use. Adjust the thresholds
+and the price entity to your setup.
+
+```yaml
+automation:
+  - alias: "Klever smart charge start"
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.solar_surplus
+        above: 250
+        for: "00:05:00"
+      - platform: numeric_state
+        entity_id: sensor.electricity_price
+        below: 0.15
+    condition:
+      - condition: numeric_state
+        entity_id: sensor.klever_e_bike_batterij
+        below: 80
+    action:
+      - service: switch.turn_on
+        target:
+          entity_id: switch.klever_charger
+
+  - alias: "Klever smart charge stop at 80%"
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.klever_e_bike_batterij
+        above: 79
+    action:
+      - service: switch.turn_off
+        target:
+          entity_id: switch.klever_charger
+```
+
+#### Homecoming
+
+The bike reconnecting is a good "just got home" signal:
+
+```yaml
+automation:
+  - alias: "Klever homecoming"
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.klever_e_bike_verbonden
+        to: "on"
+        for: "00:01:00"
+    condition:
+      - condition: numeric_state
+        entity_id: sensor.klever_e_bike_ritafstand
+        above: 1
+    action:
+      - service: notify.mobile_app_your_phone
+        data:
+          title: "Klever home"
+          message: >
+            Trip {{ states('sensor.klever_e_bike_ritafstand') }} km,
+            battery {{ states('sensor.klever_e_bike_batterij') }}%.
+            {{ 'Plug in the charger.' if states('sensor.klever_e_bike_batterij') | float(100) < 40 else '' }}
+```
+
+#### Garage light on arrival
+
+```yaml
+automation:
+  - alias: "Garage light when Klever arrives"
+    trigger:
+      - platform: state
+        entity_id: binary_sensor.klever_e_bike_verbonden
+        to: "on"
+    condition:
+      - condition: sun
+        after: sunset
+        before: sunrise
+    action:
+      - service: light.turn_on
+        target:
+          entity_id: light.garage
+      - delay: "00:05:00"
+      - service: light.turn_off
+        target:
+          entity_id: light.garage
+```
+
+#### Battery health trend
+
+The bike does not report capacity or charge cycles, so health can only be
+tracked as a trend: how much battery % a typical trip uses over the months.
+Long-term statistics on the battery and total-distance sensors make that
+visible on a dashboard:
+
+```yaml
+type: statistics-graph
+title: Klever battery (daily min/max)
+entities:
+  - sensor.klever_e_bike_batterij
+stat_types:
+  - min
+  - max
+  - mean
+period: day
+days_to_show: 90
+```
+
+If the same commute slowly starts costing more % (compare with the trip
+logbook above, same season/temperature), the pack is ageing.
+
+#### Eco score
+
+A playful live score: lower assist and more pedal power score higher.
+
+```yaml
+template:
+  - sensor:
+      - name: "Klever eco score"
+        unique_id: klever_eco_score
+        unit_of_measurement: "%"
+        icon: mdi:leaf
+        availability: >
+          {{ is_state('binary_sensor.klever_e_bike_verbonden', 'on') }}
+        state: >
+          {% set assist = states('sensor.klever_e_bike_assist') %}
+          {% set base = {'N (Uit)': 100, 'Eco': 90, 'Tour': 65, 'Max': 35}.get(assist, 50) %}
+          {% set pedal = states('sensor.klever_e_bike_trapvermogen') | float(0) %}
+          {% set bonus = [pedal / 20, 10] | min %}
+          {{ [base + bonus, 100] | min | round(0) }}
+```
+
+#### Vacation / storage mode (keep battery around 60%)
+
+For longer storage, lithium packs prefer ~60%. Flip the helper on before a
+holiday; HA warns if the battery sits far above 60% and stops the charger
+plug at 60% if it needs a top-up.
+
+```yaml
+input_boolean:
+  klever_vacation_mode:
+    name: Klever vacation mode
+    icon: mdi:palm-tree
+
+automation:
+  - alias: "Klever storage battery check"
+    trigger:
+      - platform: time
+        at: "10:00:00"
+    condition:
+      - condition: state
+        entity_id: input_boolean.klever_vacation_mode
+        state: "on"
+      - condition: or
+        conditions:
+          - condition: numeric_state
+            entity_id: sensor.klever_e_bike_batterij
+            above: 70
+          - condition: numeric_state
+            entity_id: sensor.klever_e_bike_batterij
+            below: 50
+    action:
+      - service: notify.mobile_app_your_phone
+        data:
+          title: "Klever storage battery"
+          message: >
+            Battery at {{ states('sensor.klever_e_bike_batterij') }}% in
+            vacation mode — aim for around 60%.
+
+  - alias: "Klever storage charge stop at 60%"
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.klever_e_bike_batterij
+        above: 59
+    condition:
+      - condition: state
+        entity_id: input_boolean.klever_vacation_mode
+        state: "on"
+    action:
+      - service: switch.turn_off
+        target:
+          entity_id: switch.klever_charger
+```
+
+#### Dashboard: range, eco score and maintenance together
+
+```yaml
+type: entities
+title: Klever extras
+entities:
+  - entity: sensor.klever_estimated_range
+    name: Estimated range
+  - entity: sensor.klever_eco_score
+    name: Eco score
+  - entity: sensor.klever_km_since_service
+    name: Km since service
+  - entity: input_boolean.klever_vacation_mode
+    name: Vacation mode
 ```
 
 ## How it works

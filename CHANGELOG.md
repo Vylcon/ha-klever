@@ -4,6 +4,12 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.1] - 2026-12-20
+
+### Added
+- Brand images in `custom_components/klever/brand/` (`icon.png` 256×256, `icon@2x.png` 512×512) so the integration/device shows its icon in Home Assistant 2026.3+ (local brand images). The logo is square, so per the HA brand spec only icons are shipped.
+- README automation/dashboard examples: estimated range + commute check, theft/movement alarm, 500 km maintenance reminder, smart charging (solar surplus / cheap tariff, stop at 80%), homecoming, garage light on arrival, battery-health trend, eco score, vacation/storage mode around 60%.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added

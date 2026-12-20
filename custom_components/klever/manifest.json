@@ -1,7 +1,7 @@
 {
   "domain": "klever",
   "name": "Klever e-bike",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "config_flow": true,
   "dependencies": [
     "bluetooth"
