@@ -1,48 +1,48 @@
-# Klever e-bike voor Home Assistant
+# Klever e-bike for Home Assistant
 
-**Versie:** 0.2.0
+**Version:** 0.2.0
 
-Een niet-officiële custom integratie die live data van een Klever e-bike via Bluetooth Low Energy (BLE) uitleest en als sensoren in Home Assistant zet.
+An unofficial custom integration that reads live data from a Klever e-bike over Bluetooth Low Energy (BLE) and exposes it as sensors in Home Assistant.
 
-> Deze integratie is niet gemaakt, goedgekeurd of ondersteund door Klever. Gebruik is op eigen risico.
+> This integration is not made, approved or supported by Klever. Use at your own risk.
 
-Gebaseerd op het originele werk van [v12345vtm/MyKlever_Ebike_HomeAssistant_](https://github.com/v12345vtm/MyKlever_Ebike_HomeAssistant_), met dank voor het reverse-engineeren van het protocol. Deze fork maakt installatie makkelijker met automatische Bluetooth-discovery en token-pairing.
+Based on the original work by [v12345vtm/MyKlever_Ebike_HomeAssistant_](https://github.com/v12345vtm/MyKlever_Ebike_HomeAssistant_), thanks for reverse-engineering the protocol. This fork makes installation easier with automatic Bluetooth discovery and token pairing.
 
-## Wat je krijgt
+## What you get
 
-| Entiteit | Omschrijving |
+| Entity | Description |
 |---|---|
-| Verbonden | Binaire sensor: is de fiets verbonden en geauthenticeerd |
-| Assist | Ondersteuningsniveau (N, Eco, Tour, Max) |
-| Snelheid | km/u |
-| Motortemperatuur | °C |
-| Batterij | % |
-| Recuperatie | Ruwe waarde |
-| Trapvermogen | W |
-| Cadans | rpm |
-| Ritafstand | km, reset bij een nieuwe rit |
-| Ritduur | seconden |
+| Connected | Binary sensor: bike connected and authenticated |
+| Assist | Assist level (N, Eco, Tour, Max) |
+| Speed | km/h |
+| Motor temperature | °C |
+| Battery | % |
+| Recuperation | Raw value |
+| Pedal power | W |
+| Cadence | rpm |
+| Trip distance | km, resets on a new trip |
+| Trip time | seconds |
 
-## Vereisten
+## Requirements
 
-- Home Assistant 2024.4 of nieuwer (in verband met `runtime_data`)
-- Bluetooth in bereik van HA, via een ingebouwde adapter of een **ESPHome Bluetooth proxy**
-- De Klever-app mag de fiets niet tegelijk verbonden houden. Veel fietsen accepteren maar één BLE-verbinding tegelijk.
+- Home Assistant 2024.4 or newer (for `runtime_data`)
+- Bluetooth in range of HA, via a built-in adapter or an **ESPHome Bluetooth proxy**
+- The Klever app must not keep the bike connected at the same time. Many bikes accept only one BLE connection.
 
-## Getest
+## Tested
 
-Getest op 20 december 2026 met een Klever N Rogue (BT firmware 1.1.0.0), Home Assistant OS op een Raspberry Pi 4, zonder ESP32-proxy. De fiets adverteert alleen in pairing-modus, niet gewoon aangezet. Zet de fiets dus in pairing-modus, dan ontdekt HA hem en werkt automatische token-pairing. Live sensoren bevestigd: batterij, assist, snelheid, motortemperatuur, cadans, trapvermogen, ritafstand en ritduur. De BT MAC op het display staat in omgekeerde bytevolgorde; HA/BlueZ ziet hem omgekeerd.
+Tested on 20 December 2026 with a Klever N Rogue (BT firmware 1.1.0.0), Home Assistant OS on a Raspberry Pi 4, without an ESP32 proxy. The bike only advertises in pairing mode, not when simply switched on. Put the bike in pairing mode, HA discovers it and automatic token pairing works. Live sensors confirmed: battery, assist, speed, motor temperature, cadence, pedal power, trip distance and trip time. The BT MAC on the display is in reverse byte order; HA/BlueZ sees it reversed.
 
-## Installatie via HACS
-1. HACS → Integraties → Aangepaste repositories → voeg `Vylcon/ha-klever` toe als Integratie.
-2. Installeer "Klever e-bike" en herstart Home Assistant.
-3. Zet de fiets aan en sluit de Klever-app (één BLE-verbinding tegelijk).
-4. Zet de fiets in pairing-modus (Verbinden op het display). Alleen dan adverteert hij via Bluetooth.
-5. Home Assistant ontdekt de fiets: Instellingen → Apparaten en diensten → Klever configureren → Verzend.
-6. Pairing-token wordt automatisch gegenereerd en opgeslagen. Geen MAC of token in bestanden invullen.
-7. Sensoren verschijnen direct. Na verplaatsen/uitzetten herverbindt HA automatisch zodra de fiets weer in bereik en aan staat.
+## Install via HACS
+1. HACS → Integrations → Custom repositories → add `Vylcon/ha-klever` as Integration.
+2. Install "Klever e-bike" and restart Home Assistant.
+3. Switch the bike on and close the Klever app (one BLE connection at a time).
+4. Put the bike in pairing mode (Connect on the display). Only then does it advertise over Bluetooth.
+5. Home Assistant discovers the bike: Settings → Devices & services → Configure Klever → Submit.
+6. The pairing token is generated and stored automatically. No MAC or token to fill in files.
+7. Sensors appear immediately. After moving/switching off, HA reconnects automatically once the bike is back in range and on.
 
-### Logging inschakelen (bij problemen)
+### Enable logging (for troubleshooting)
 
 ```yaml
 logger:
@@ -51,22 +51,18 @@ logger:
     custom_components.klever: debug
 ```
 
-## Werking
+## How it works
 
-- De integratie maakt verbinding via de dichtstbijzijnde Bluetooth-route. Dat kan de ingebouwde adapter zijn of een ESPHome-proxy.
-- Na de handshake vraagt de integratie elke 2 seconden om data.
-- Bij verbreking probeert de coordinator elke 30 seconden opnieuw verbinding te maken.
+- The integration connects via the nearest Bluetooth route: built-in adapter or ESPHome proxy.
+- After the handshake it requests data every 2 seconds.
+- On disconnect the coordinator retries every 30 seconds.
 
-## Bekende beperkingen
+## Known limitations
 
-- Het protocol is via reverse engineering vastgesteld. Een firmware-update van Klever kan het laten breken.
+- The protocol was reverse-engineered. A Klever firmware update may break it.
 - Discovery via Bluetooth service UUID.
-- Het serienummer wordt intern bewaard maar niet als entiteit getoond.
+- The serial number is stored internally but not shown as an entity.
 
-## Privacy en veiligheid
+## Development
 
-`const.py` bevat je pairing-token en sleutels. **Deel dit bestand niet** als je de code publiceert. Voeg het toe aan `.gitignore` en publiceer een versie met een placeholder.
-
-## Ontwikkeling
-
-Zie [CHANGELOG.md](CHANGELOG.md) voor de versiegeschiedenis.
+See [CHANGELOG.md](CHANGELOG.md) for version history.
