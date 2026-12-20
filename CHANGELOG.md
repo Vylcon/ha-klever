@@ -4,6 +4,11 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.12] - 2026-12-20
+
+### Fixed / hardened
+- Stricter lint permanently enabled (ruff S security + ASYNC rules in CI, targeted per-file ignores for tests): config-flow entry getter no longer swallows exceptions silently (logs type only), unused HA signature parameters renamed, justified noqa for the protocol-required single-block ECB keystream and the CONF_TOKEN key name. Tests: 34 passed.
+
 ## [0.3.11] - 2026-12-20
 
 ### Fixed / hardened

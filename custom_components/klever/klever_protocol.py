@@ -43,7 +43,8 @@ def encrypt_step(key: bytes, counter: int, data: bytes, nonce: bytes) -> bytes:
         raise ValueError("Data must be at most 16 bytes")
     base = int.from_bytes(nonce[12:16], "big")
     block = nonce[:12] + ((base + counter) & 0xFFFFFFFF).to_bytes(4, "big")
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    # ECB on a single counter block = AES-CTR keystream (protocol).
+    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()  # noqa: S305
     keystream = encryptor.update(block) + encryptor.finalize()
     return bytes(k ^ d for k, d in zip(keystream, data, strict=False))
 

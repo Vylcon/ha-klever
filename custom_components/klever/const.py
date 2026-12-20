@@ -2,10 +2,10 @@
 """Constanten voor de Klever-integratie."""
 
 DOMAIN = "klever"
-VERSION = "0.3.11"
+VERSION = "0.3.12"
 
 CONF_ADDRESS = "address"
-CONF_TOKEN = "token"
+CONF_TOKEN = "token"  # noqa: S105 - config key name, not a secret
 
 SERVICE_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 RX_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"

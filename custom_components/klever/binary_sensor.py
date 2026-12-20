@@ -17,7 +17,7 @@ from .coordinator import KleverCoordinator
 
 
 async def async_setup_entry(
-    hass, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    _hass, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator: KleverCoordinator = entry.runtime_data
     async_add_entities([KleverConnectedSensor(coordinator, entry)])

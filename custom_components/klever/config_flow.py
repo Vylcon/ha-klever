@@ -7,6 +7,7 @@ It is never logged and never put in the entry title.
 
 from __future__ import annotations
 
+import logging
 import re
 import secrets
 from typing import Any
@@ -21,6 +22,8 @@ from .const import CONF_ADDRESS, CONF_TOKEN, DOMAIN, SERVICE_UUID
 
 MAC_PATTERN = re.compile(r"([0-9A-F]{2}:){5}[0-9A-F]{2}")
 TOKEN_PATTERN = re.compile(r"[0-9]{15}")
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def _token() -> str:
@@ -169,14 +172,18 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
         if getter is not None:
             try:
                 return getter()
-            except Exception:
-                pass
+            except Exception as err:
+                # Older HA without the getter working as expected:
+                # fall through to the context entry_id lookup.
+                _LOGGER.debug(
+                    "Config flow entry getter failed (%s)", type(err).__name__
+                )
         entry_id = self.context.get("entry_id")
         if entry_id:
             return self.hass.config_entries.async_get_entry(entry_id)
         return None
 
-    async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
+    async def async_step_reauth(self, _entry_data: dict[str, Any]) -> ConfigFlowResult:
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(self, user_input=None) -> ConfigFlowResult:

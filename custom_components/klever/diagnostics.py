@@ -19,7 +19,7 @@ TO_REDACT = {CONF_TOKEN, CONF_ADDRESS, "serial", "address", "token", "title"}
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: ConfigEntry
+    _hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
     coordinator: KleverCoordinator | None = getattr(entry, "runtime_data", None)
     return async_redact_data(
