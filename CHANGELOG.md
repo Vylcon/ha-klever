@@ -4,6 +4,11 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.7] - 2026-12-20
+
+### Fixed / hardened
+- Token validation now uses [0-9] instead of \d everywhere (protocol, config flow, coordinator): non-ASCII digits passed validation but could not be ASCII-encoded in the handshake. Grouped token copy-paste (spaces/dashes) and dotted MAC form are accepted and normalized. encrypt_step rejects non-integer/negative counters. Tests: 26 passed.
+
 ## [0.3.6] - 2026-12-20
 
 ### Fixed / hardened

@@ -20,7 +20,7 @@ from homeassistant.helpers import selector
 from .const import CONF_ADDRESS, CONF_TOKEN, DOMAIN, SERVICE_UUID
 
 MAC_PATTERN = re.compile(r"([0-9A-F]{2}:){5}[0-9A-F]{2}")
-TOKEN_PATTERN = re.compile(r"\d{15}")
+TOKEN_PATTERN = re.compile(r"[0-9]{15}")
 
 
 def _token() -> str:
@@ -34,7 +34,10 @@ def normalize_address(raw: Any) -> str | None:
     """
     if not isinstance(raw, str):
         return None
-    cleaned = raw.strip().upper().replace("-", ":")
+    cleaned = raw.strip().upper().replace("-", ":").replace(" ", "")
+    if re.fullmatch(r"[0-9A-F]{4}(\.[0-9A-F]{4}){2}", cleaned):
+        cleaned = cleaned.replace(".", "")
+        cleaned = ":".join(cleaned[i : i + 2] for i in range(0, 12, 2))
     if re.fullmatch(r"[0-9A-F]{12}", cleaned):
         cleaned = ":".join(cleaned[i : i + 2] for i in range(0, 12, 2))
     return cleaned if MAC_PATTERN.fullmatch(cleaned) else None
@@ -62,7 +65,10 @@ def valid_token(raw: Any) -> str | None:
     """Return the stripped token if it is exactly 15 digits, else None."""
     if not isinstance(raw, str):
         return None
-    token = raw.strip()
+    # Accept grouped copy-paste forms ("12345 67890 12345", dashes).
+    # [0-9] only: \d would also match non-ASCII digits, which the
+    # protocol layer then cannot encode as ASCII.
+    token = raw.strip().replace(" ", "").replace("-", "")
     return token if TOKEN_PATTERN.fullmatch(token) else None
 
 

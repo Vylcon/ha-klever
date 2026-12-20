@@ -421,3 +421,21 @@ def test_translation_keys_match_sensor_keys():
         assert set(data["entity"]["binary_sensor"]) == {"connected"}, rel
         states = data["entity"]["sensor"]["assist"]["state"]
         assert set(states) == {"N (Uit)", "Eco", "Tour", "Max", "Onbekend"}, rel
+
+
+def test_token_rejects_non_ascii_digits():
+    arabic = "١٢٣٤٥٦٧٨٩٠١٢٣٤٥"  # 15 Arabic-Indic digits: \d matches, ASCII fails
+    assert len(arabic) == 15
+    with pytest.raises(ValueError):
+        protocol.build_start_auth(arabic)
+    cf = _load_config_flow()
+    assert cf.valid_token(arabic) is None
+    assert cf.valid_token("12345 67890 12345") == "123456789012345"
+    assert cf.valid_token("12345-67890-12345") == "123456789012345"
+    assert cf.normalize_address("aabb.ccdd.eeff") == "AA:BB:CC:DD:EE:FF"
+
+
+def test_encrypt_step_rejects_bad_counter():
+    for bad in (-1, 1.5, True, "1"):
+        with pytest.raises(ValueError):
+            protocol.encrypt_step(const.KEY0, bad, b"x" * 16, const.NONCE0)

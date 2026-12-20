@@ -36,7 +36,7 @@ from .klever_client import KleverAuthError, KleverBike
 
 _LOGGER = logging.getLogger(__name__)
 
-_TOKEN_RE = re.compile(r"\d{15}")
+_TOKEN_RE = re.compile(r"[0-9]{15}")
 
 
 class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):

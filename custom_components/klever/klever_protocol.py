@@ -21,13 +21,15 @@ def _validate_token(token: str) -> bytes:
 
     The error message must never contain the token itself.
     """
-    if not isinstance(token, str) or not re.fullmatch(r"\d{15}", token):
+    if not isinstance(token, str) or not re.fullmatch(r"[0-9]{15}", token):
         raise ValueError("Pairing token must be exactly 15 digits")
     return token.encode("ascii")
 
 
 def encrypt_step(key: bytes, counter: int, data: bytes, nonce: bytes) -> bytes:
     """AES-CTR-achtige stap: keystream XOR data (zelfde als encryptStep in de sketch)."""
+    if not isinstance(counter, int) or isinstance(counter, bool) or counter < 0:
+        raise ValueError("Counter must be a non-negative integer")
     if len(key) != 16 or len(nonce) != 16:
         raise ValueError("Key and nonce must be 16 bytes")
     if len(data) > 16:
