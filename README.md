@@ -1,6 +1,6 @@
 # Klever e-bike for Home Assistant
 
-**Version:** 0.2.0
+**Version:** 0.3.0
 
 An unofficial custom integration that reads live data from a Klever e-bike over Bluetooth Low Energy (BLE) and exposes it as sensors in Home Assistant.
 
@@ -22,6 +22,7 @@ Based on the original work by [v12345vtm/MyKlever_Ebike_HomeAssistant_](https://
 | Cadence | rpm |
 | Trip distance | km, resets on a new trip |
 | Trip time | seconds |
+| Total distance | km, lifetime total accumulated and persisted by the integration (the bike only reports trip distance); keeps its last value while disconnected. Counting starts at installation. |
 
 ## Requirements
 
@@ -49,6 +50,121 @@ logger:
   default: info
   logs:
     custom_components.klever: debug
+```
+
+## Dashboard & automation examples
+
+Entity IDs below assume the default device/entity names
+(`sensor.klever_e_bike_batterij`, `..._ritafstand`, `..._totale_afstand`,
+`binary_sensor.klever_e_bike_verbonden`); adjust if yours differ.
+
+Dashboard card:
+
+```yaml
+type: vertical-stack
+cards:
+  - type: gauge
+    entity: sensor.klever_e_bike_batterij
+    name: Klever battery
+    min: 0
+    max: 100
+    severity:
+      green: 50
+      yellow: 25
+      red: 0
+  - type: entities
+    title: Klever e-bike
+    entities:
+      - binary_sensor.klever_e_bike_verbonden
+      - sensor.klever_e_bike_assist
+      - sensor.klever_e_bike_snelheid
+      - sensor.klever_e_bike_ritafstand
+      - sensor.klever_e_bike_totale_afstand
+  - type: statistics-graph
+    title: Distance per day
+    entities:
+      - sensor.klever_e_bike_totale_afstand
+    stat_types:
+      - change
+    period: day
+    days_to_show: 14
+```
+
+Daily/weekly kilometres via a utility meter on the total:
+
+```yaml
+utility_meter:
+  klever_km_today:
+    source: sensor.klever_e_bike_totale_afstand
+    cycle: daily
+  klever_km_this_week:
+    source: sensor.klever_e_bike_totale_afstand
+    cycle: weekly
+```
+
+Low-battery notification:
+
+```yaml
+automation:
+  - alias: "Klever battery low"
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.klever_e_bike_batterij
+        below: 25
+    action:
+      - service: notify.mobile_app_your_phone
+        data:
+          title: "Klever battery low"
+          message: "Battery at {{ states('sensor.klever_e_bike_batterij') }}% — time to charge."
+```
+
+Charged notification (fires once when the battery reaches 95%+ while connected):
+
+```yaml
+automation:
+  - alias: "Klever charged"
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.klever_e_bike_batterij
+        above: 94
+    condition:
+      - condition: state
+        entity_id: binary_sensor.klever_e_bike_verbonden
+        state: "on"
+    action:
+      - service: notify.mobile_app_your_phone
+        data:
+          title: "Klever charged"
+          message: "Battery at {{ states('sensor.klever_e_bike_batterij') }}%."
+```
+
+Trip logbook entry when a ride ends (speed at 0 for 5 minutes while still
+connected, so the trip values are still readable):
+
+```yaml
+automation:
+  - alias: "Klever trip logbook"
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.klever_e_bike_snelheid
+        below: 0.1
+        for: "00:05:00"
+    condition:
+      - condition: state
+        entity_id: binary_sensor.klever_e_bike_verbonden
+        state: "on"
+      - condition: numeric_state
+        entity_id: sensor.klever_e_bike_ritafstand
+        above: 0.5
+    action:
+      - service: logbook.log
+        data:
+          name: "Klever trip"
+          entity_id: sensor.klever_e_bike_ritafstand
+          message: >
+            Trip finished: {{ states('sensor.klever_e_bike_ritafstand') }} km,
+            battery {{ states('sensor.klever_e_bike_batterij') }}%,
+            total {{ states('sensor.klever_e_bike_totale_afstand') }} km.
 ```
 
 ## How it works

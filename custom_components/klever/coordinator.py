@@ -18,9 +18,11 @@ from homeassistant.components.bluetooth import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import CONF_ADDRESS, CONF_TOKEN, DOMAIN, RETRY_INTERVAL, SEEN_TIMEOUT
+from .distance import DistanceTracker
 from .klever_client import KleverBike
 
 _LOGGER = logging.getLogger(__name__)
@@ -35,12 +37,17 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.bike = KleverBike(
             self.address, entry.data[CONF_TOKEN], self._on_data, self._on_connection_change
         )
+        self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.distance")
+        self.distance = DistanceTracker()
         self._seen = asyncio.Event()
         self._task: asyncio.Task | None = None
         self._cancel_bt = None
 
     async def async_start(self) -> None:
         """Start de achtergrondtaak. Blokkeert niet en gooit geen fouten."""
+        # Restore the persistent total-distance counter.
+        self.distance = DistanceTracker.from_dict(await self._store.async_load())
+        self.data = {"total_distance_km": self.distance.total_km}
 
         @callback
         def _advertised(_service_info, _change) -> None:
@@ -64,6 +71,7 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._task.cancel()
             self._task = None
         await self.bike.async_disconnect()
+        await self._store.async_save(self.distance.to_dict())
 
     async def _run(self) -> None:
         while True:
@@ -99,7 +107,14 @@ class KleverCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @callback
     def _on_data(self, data: dict[str, Any]) -> None:
-        self.async_set_updated_data(dict(data))
+        merged = dict(data)
+        if "distance_km" in merged:
+            before = self.distance.total_km
+            merged["total_distance_km"] = self.distance.update(merged["distance_km"])
+            if self.distance.total_km != before:
+                # Persist, throttled by HA (writes at most every 30 s).
+                self._store.async_delay_save(self.distance.to_dict, 30)
+        self.async_set_updated_data(merged)
 
     @callback
     def _on_connection_change(self, _connected: bool) -> None:

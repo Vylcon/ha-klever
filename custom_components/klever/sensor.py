@@ -27,52 +27,67 @@ from .coordinator import KleverCoordinator
 SENSORS: tuple[SensorEntityDescription, ...] = (
     SensorEntityDescription(
         key="assist", name="Assist", icon="mdi:bike",
+        device_class=SensorDeviceClass.ENUM,
+        options=["N (Uit)", "Eco", "Tour", "Max", "Onbekend"],
     ),
     SensorEntityDescription(
-        key="speed", name="Snelheid",
+        key="speed", name="Snelheid", icon="mdi:speedometer",
         device_class=SensorDeviceClass.SPEED,
         native_unit_of_measurement=UnitOfSpeed.KILOMETERS_PER_HOUR,
         state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
     ),
     SensorEntityDescription(
-        key="motor_temp", name="Motortemperatuur",
+        key="motor_temp", name="Motortemperatuur", icon="mdi:thermometer",
         device_class=SensorDeviceClass.TEMPERATURE,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     SensorEntityDescription(
-        key="battery", name="Batterij",
+        key="battery", name="Batterij", icon="mdi:battery",
         device_class=SensorDeviceClass.BATTERY,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     SensorEntityDescription(
-        key="recuperation", name="Recuperatie",
+        key="recuperation", name="Recuperatie", icon="mdi:battery-charging",
         state_class=SensorStateClass.MEASUREMENT,
     ),
     SensorEntityDescription(
-        key="pedal_power", name="Trapvermogen",
+        key="pedal_power", name="Trapvermogen", icon="mdi:lightning-bolt",
         device_class=SensorDeviceClass.POWER,
         native_unit_of_measurement=UnitOfPower.WATT,
         state_class=SensorStateClass.MEASUREMENT,
     ),
     SensorEntityDescription(
-        key="cadence", name="Cadans",
+        key="cadence", name="Cadans", icon="mdi:rotate-right",
         native_unit_of_measurement="rpm",
         state_class=SensorStateClass.MEASUREMENT,
     ),
     SensorEntityDescription(
-        # Let op: ritafstand, wordt gereset bij een nieuwe rit
-        key="distance_km", name="Ritafstand",
+        # Ritafstand: resets on a new trip, hence total_increasing so
+        # long-term statistics handle the resets correctly.
+        key="distance_km", name="Ritafstand", icon="mdi:map-marker-distance",
         device_class=SensorDeviceClass.DISTANCE,
         native_unit_of_measurement=UnitOfLength.KILOMETERS,
-        state_class=SensorStateClass.MEASUREMENT,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=2,
     ),
     SensorEntityDescription(
-        key="trip_time_s", name="Ritduur",
+        key="trip_time_s", name="Ritduur", icon="mdi:timer-outline",
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.SECONDS,
-        state_class=SensorStateClass.MEASUREMENT,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    SensorEntityDescription(
+        # Lifetime total accumulated by the integration (the bike only
+        # reports trip distance). Persisted across restarts; keeps its
+        # last value while the bike is disconnected.
+        key="total_distance_km", name="Totale afstand", icon="mdi:counter",
+        device_class=SensorDeviceClass.DISTANCE,
+        native_unit_of_measurement=UnitOfLength.KILOMETERS,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=1,
     ),
 )
 
@@ -102,6 +117,9 @@ class KleverSensor(CoordinatorEntity[KleverCoordinator], SensorEntity):
 
     @property
     def available(self) -> bool:
+        # The persistent total stays available with its last known value.
+        if self.entity_description.key == "total_distance_km":
+            return self.coordinator.data.get("total_distance_km") is not None
         return self.coordinator.bike.is_authenticated
 
     @property

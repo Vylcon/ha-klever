@@ -4,6 +4,17 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.0] - 2026-12-20
+
+### Added
+- Persistent total-distance sensor ("Totale afstand"): accumulates trip-distance deltas, survives restarts/disconnects, keeps last value while offline. Counting starts at installation.
+- Diagnostics download with token, Bluetooth address and serial number redacted.
+- Protocol + distance unit tests (`tests/`, run with pytest, no HA needed).
+- README dashboard/automation examples: battery gauge, daily/weekly km via utility meter, low-battery and charged notifications, trip logbook.
+
+### Changed
+- Assist is now an enum sensor; trip distance/time use `total_increasing` so long-term statistics handle trip resets; icons and display precision on all sensors.
+
 ## [0.1.2] - 2026-12-06
 
 ### Gewijzigd
