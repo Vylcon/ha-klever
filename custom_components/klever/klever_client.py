@@ -16,7 +16,6 @@ from typing import Any
 
 from bleak import BleakClient
 from bleak.backends.device import BLEDevice
-from bleak.exc import BleakError
 from bleak_retry_connector import establish_connection
 
 from .const import AUTH_TIMEOUT, POLL_INTERVAL, RX_UUID, TX_UUID
@@ -65,6 +64,12 @@ class KleverBike:
         self._model = ""
         self._serial = ""
         self.data: dict[str, Any] = {}
+        # Handshake state machine: auth frames are only honoured while a
+        # handshake we started is in flight, and each challenge is
+        # answered at most once. Stray/replayed frames from the BLE peer
+        # must not authenticate us or trigger repeated writes.
+        self._handshake_active = False
+        self._challenge_answered = False
 
     def __repr__(self) -> str:
         # Never include the token (or serial) in reprs that may end up in logs.
@@ -94,6 +99,8 @@ class KleverBike:
         self._handshake_failed.clear()
         self._model = ""
         self._serial = ""
+        self._challenge_answered = False
+        self._handshake_active = True
         try:
             self._client = await establish_connection(
                 BleakClient,
@@ -116,6 +123,8 @@ class KleverBike:
             # Never leak a half-open BLE connection on failure/cancel.
             await self._async_disconnect_locked()
             raise
+        finally:
+            self._handshake_active = False
 
         self._poll_task = asyncio.create_task(self._poll_loop())
         self._on_connection_change(True)
@@ -167,11 +176,15 @@ class KleverBike:
             if raise_on_error:
                 raise ConnectionError("Not connected")
             return
+        client = self._client
         try:
-            await self._client.write_gatt_char(RX_UUID, payload, response=True)
-        except BleakError as err:
+            await client.write_gatt_char(RX_UUID, payload, response=True)
+        except Exception as err:
             # Type only: the error text may embed the written payload,
             # which during the handshake contains the pairing token.
+            # Catch broadly (not just BleakError): proxy/transport layers
+            # raise other types, and an uncaught error in a background
+            # task would be logged with its message by asyncio.
             _LOGGER.debug("Write failed (%s)", type(err).__name__)
             if raise_on_error:
                 raise ConnectionError("Write failed") from None
@@ -213,17 +226,32 @@ class KleverBike:
             return
         b0, b1 = frame[0], frame[1]
 
-        if b0 == 0xD0 and len(frame) >= 18 and not self.is_authenticated:
+        if (
+            b0 == 0xD0
+            and len(frame) >= 18
+            and self._handshake_active
+            and not self._challenge_answered
+            and not self.is_authenticated
+        ):
+            self._challenge_answered = True
             _LOGGER.debug("Challenge received, computing response")
             self._spawn(self._send_challenge_response(frame))
 
-        elif b0 == 0xE0 and not self.is_authenticated:
+        elif b0 == 0xE0 and self._handshake_active and not self.is_authenticated:
             # No token material in the log; the coordinator turns this into
             # a reauth prompt via KleverAuthError.
             _LOGGER.debug("Bike rejected authentication (E0 %02X)", b1)
             self._auth_rejected.set()
 
-        elif b0 == 0xC0 and b1 in (0x91, 0x06):
+        elif (
+            b0 == 0xC0
+            and b1 in (0x91, 0x06)
+            and self._handshake_active
+            and not self.is_authenticated
+        ):
+            # Only a handshake we started can authenticate us, and only
+            # once: repeated auth-ok frames must not spawn repeated
+            # bike-info writes.
             _LOGGER.debug("Authentication succeeded")
             self._authenticated.set()
             self._spawn(self._send(BIKE_INFO_REQUEST))
@@ -252,9 +280,15 @@ class KleverBike:
 
     def _handle_disconnect(self, _client: BleakClient) -> None:
         _LOGGER.info("Connection with bike lost, waiting for next range")
+        was_authenticated = self.is_authenticated
         self._authenticated.clear()
+        if self._handshake_active and not was_authenticated:
+            # Don't wait out the full auth timeout for a dead link.
+            self._handshake_failed.set()
         if self._poll_task:
             self._poll_task.cancel()
             self._poll_task = None
+        for task in list(self._background_tasks):
+            task.cancel()
         self._client = None
         self._on_connection_change(False)

@@ -89,7 +89,9 @@ class KleverConfigFlow(ConfigFlow, domain=DOMAIN):
         self._name = discovery_info.name or "Klever e-bike"
         await self.async_set_unique_id(self._address)
         self._abort_if_unique_id_configured()
-        self.context["title_placeholders"] = {"name": self._name}
+        # Generic: the advertised name embeds the serial number and the
+        # discovery notification is shown outside the config flow.
+        self.context["title_placeholders"] = {"name": "Klever e-bike"}
         return await self.async_step_confirm()
 
     async def async_step_confirm(self, user_input=None) -> ConfigFlowResult:

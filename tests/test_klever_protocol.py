@@ -439,3 +439,75 @@ def test_encrypt_step_rejects_bad_counter():
     for bad in (-1, 1.5, True, "1"):
         with pytest.raises(ValueError):
             protocol.encrypt_step(const.KEY0, bad, b"x" * 16, const.NONCE0)
+
+
+def test_client_ignores_auth_frames_outside_handshake():
+    client_mod = _load_client()
+    bike = client_mod.KleverBike(
+        "AA:BB:CC:DD:EE:FF", "123456789012345", lambda d: None, lambda c: None
+    )
+    # Auth-ok / challenge / E0 with no handshake in flight: all ignored.
+    bike._handle_notify(None, bytearray([0xC0, 0x91]))
+    bike._handle_notify(None, bytearray([0xD0, 0x11]) + bytearray(range(16)))
+    bike._handle_notify(None, bytearray([0xE0, 0x01]))
+    assert not bike.is_authenticated
+    assert not bike._auth_rejected.is_set()
+    assert bike._background_tasks == set()
+
+
+def test_client_answers_challenge_and_auth_ok_once():
+    import asyncio
+
+    client_mod = _load_client()
+    fake = _FakeBleClient()
+
+    async def fake_establish(*args, **kwargs):
+        return fake
+
+    client_mod.establish_connection = fake_establish
+    bike = client_mod.KleverBike(
+        "AA:BB:CC:DD:EE:FF", "123456789012345", lambda d: None, lambda c: None
+    )
+
+    async def run():
+        await bike.async_connect(object())
+
+        # Count only handshake/info writes; the poll loop also writes.
+        def handshake_writes():
+            return sum(1 for w in fake.writes if w[:2] in (b"\xc0\x01", b"\xd0\x11"))
+
+        writes_after_connect = handshake_writes()
+        # Replayed auth-ok / challenge after auth: no extra writes.
+        bike._handle_notify(None, bytearray([0xC0, 0x91]))
+        bike._handle_notify(None, bytearray([0xD0, 0x11]) + bytearray(range(16)))
+        await asyncio.sleep(0.05)
+        assert handshake_writes() == writes_after_connect
+        await bike.async_disconnect()
+
+    asyncio.run(run())
+
+
+def test_client_disconnect_during_handshake_fails_fast():
+    import asyncio
+
+    client_mod = _load_client()
+
+    class SilentClient(_FakeBleClient):
+        async def write_gatt_char(self, _uuid, payload, response=True):
+            self.writes.append(bytes(payload))
+            # Link drops mid-handshake, bike never answers.
+            bike_ref[0]._handle_disconnect(self)
+
+    fake = SilentClient()
+    bike_ref = []
+
+    async def fake_establish(*args, **kwargs):
+        return fake
+
+    client_mod.establish_connection = fake_establish
+    bike = client_mod.KleverBike(
+        "AA:BB:CC:DD:EE:FF", "123456789012345", lambda d: None, lambda c: None
+    )
+    bike_ref.append(bike)
+    with pytest.raises(ConnectionError):
+        asyncio.run(asyncio.wait_for(bike.async_connect(object()), timeout=2))

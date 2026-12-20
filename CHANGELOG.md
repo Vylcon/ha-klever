@@ -4,6 +4,11 @@
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
+## [0.3.9] - 2026-12-20
+
+### Fixed / hardened
+- Handshake state machine: auth-ok/challenge/E0 frames are only honoured during a handshake we started, each challenge is answered once, and repeated auth-ok frames no longer spawn repeated writes. A disconnect mid-handshake fails fast instead of waiting out the auth timeout. Write errors from any transport layer are caught and logged by type only (asyncio would otherwise log the message, which can embed the token payload). Discovery notification title no longer contains the advertised name with the serial number. Tests: 29 passed.
+
 ## [0.3.8] - 2026-12-20
 
 ### Fixed / hardened
