@@ -2,6 +2,8 @@
 
 **Version:** 0.3.15
 
+[![Validate](https://github.com/Vylcon/ha-klever/actions/workflows/validate.yml/badge.svg)](https://github.com/Vylcon/ha-klever/actions/workflows/validate.yml)
+
 An unofficial custom integration that reads live data from a Klever e-bike over Bluetooth Low Energy (BLE) and exposes it as sensors in Home Assistant.
 
 > This integration is not made, approved or supported by Klever. Use at your own risk.
@@ -32,7 +34,7 @@ Based on the original work by [v12345vtm/MyKlever_Ebike_HomeAssistant_](https://
 
 ## Tested
 
-Tested on 20 December 2026 with a Klever N Rogue (BT firmware 1.1.0.0), Home Assistant OS on a Raspberry Pi 4, without an ESP32 proxy. The bike only advertises in pairing mode, not when simply switched on. Put the bike in pairing mode, HA discovers it and automatic token pairing works. Live sensors confirmed: battery, assist, speed, motor temperature, cadence, pedal power, trip distance and trip time. The BT MAC on the display is in reverse byte order; HA/BlueZ sees it reversed.
+Tested on 20 December 2026 with a Klever N Rogue (BT firmware 1.1.0.0), Home Assistant OS on a Raspberry Pi 4. On 23 December 2026 also verified through an ESPHome Bluetooth proxy (M5Stack ATOM Lite at the bike's parking spot): automatic reconnect via the proxy with live battery, assist and distance sensors. The bike only advertises in pairing mode, not when simply switched on. Put the bike in pairing mode, HA discovers it and automatic token pairing works. Live sensors confirmed: battery, assist, speed, motor temperature, cadence, pedal power, trip distance and trip time. The BT MAC on the display is in reverse byte order; HA/BlueZ sees it reversed.
 
 ## Install via HACS
 1. HACS → Integrations → Custom repositories → add `Vylcon/ha-klever` as Integration.

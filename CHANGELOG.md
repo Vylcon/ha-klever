@@ -1,6 +1,6 @@
 # Changelog
 
-**Versie:** 0.1.2
+**Current version:** 0.3.15
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
 
