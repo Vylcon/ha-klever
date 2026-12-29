@@ -1,30 +1,74 @@
 # Klever e-bike for Home Assistant
 
-**Version:** 0.3.15
-
 [![Validate](https://github.com/Vylcon/ha-klever/actions/workflows/validate.yml/badge.svg)](https://github.com/Vylcon/ha-klever/actions/workflows/validate.yml)
+![Version](https://img.shields.io/badge/version-0.3.15-blue)
+![HACS](https://img.shields.io/badge/HACS-custom%20repository-orange)
 
-An unofficial custom integration that reads live data from a Klever e-bike over Bluetooth Low Energy (BLE) and exposes it as sensors in Home Assistant.
+**Live Klever data in Home Assistant — no manual MAC address, no token files.**
 
-> This integration is not made, approved or supported by Klever. Use at your own risk.
+Put the bike in pairing mode once, Home Assistant discovers it, and the
+pairing token is generated and stored automatically. After that the bike
+reconnects on its own whenever it is switched on and in Bluetooth range.
 
-Based on the original work by [v12345vtm/MyKlever_Ebike_HomeAssistant_](https://github.com/v12345vtm/MyKlever_Ebike_HomeAssistant_), thanks for reverse-engineering the protocol. This fork makes installation easier with automatic Bluetooth discovery and token pairing.
+> [!WARNING]
+> Unofficial integration, not made or supported by Klever. Use at your own risk.
+
+Based on the original work by
+[v12345vtm/MyKlever_Ebike_HomeAssistant_](https://github.com/v12345vtm/MyKlever_Ebike_HomeAssistant_)
+— thanks for reverse-engineering the protocol. This fork adds automatic
+Bluetooth discovery, automatic token pairing and HACS installation.
+
+## How it connects
+
+```text
+  Klever e-bike                Bluetooth (BLE)             Home Assistant
+ ┌─────────────┐   pairing    ┌──────────────────┐        ┌────────────────┐
+ │  display:   │ ───────────▶ │ built-in adapter │        │  Klever        │
+ │  "Connect"  │   mode only  │        or        │ ─────▶ │  integration   │
+ │             │              │ ESPHome BT proxy │        │                │
+ │  battery    │ ◀─────────── │  (near the bike) │ ◀───── │  sensors +     │
+ │  assist     │   live data  └──────────────────┘  poll  │  dashboard +   │
+ │  speed ...  │              every 2 seconds             │  automations   │
+ └─────────────┘                                          └────────────────┘
+        ▲
+        └── one BLE connection at a time: close the Klever app while pairing
+```
+
+## What it looks like in Home Assistant
+
+Illustrative mock-ups with example values (not screenshots of a real bike):
+
+![Example Klever dashboard in Home Assistant: battery gauge and live sensors](images/dashboard-example.png)
+
+![Example Klever sensor list on the Home Assistant device page](images/sensors-example.png)
 
 ## What you get
 
-| Entity | Description |
+| Entity | What it shows |
 |---|---|
-| Connected | Binary sensor: bike connected and authenticated |
-| Assist | Assist level (N, Eco, Tour, Max) |
+| Connected | Bike connected and authenticated (binary sensor) |
+| Battery | Charge level (%) |
+| Assist | `off` / `eco` / `tour` / `max` |
 | Speed | km/h |
-| Motor temperature | °C |
-| Battery | % |
-| Recuperation | Raw value |
-| Pedal power | W |
 | Cadence | rpm |
+| Pedal power | W |
+| Motor temperature | °C |
+| Recuperation | Raw value from the bike |
 | Trip distance | km, resets on a new trip |
 | Trip time | seconds |
-| Distance since installation | km counted by Home Assistant **since you installed this integration** — **not** the bike's lifetime odometer total. The bike only reports trip distance, so this sensor starts at 0 km at installation and adds up trip-distance increases from then on; it is persisted across restarts and keeps its last value while disconnected. Want it to match your bike display odometer? Set an offset: Settings → Devices & services → Klever e-bike → Configure → **Odometer offset (km)**. If the sensor shows 0 km, enter the total shown on your bike display; otherwise enter display total minus the current sensor value. Default offset is 0. |
+| Distance since installation | km counted by HA since install (see note below) |
+
+> [!NOTE]
+> **Distance since installation is not the bike's lifetime odometer.**
+> The bike only reports trip distance, so this sensor starts at 0 km when
+> you install the integration and adds up trip-distance increases from
+> then on. It survives restarts and keeps its last value while the bike
+> is disconnected.
+>
+> Want it to match the odometer on your bike display? Set an offset:
+> **Settings → Devices & services → Klever e-bike → Configure →
+> Odometer offset (km)**. If the sensor shows 0 km, enter the display
+> total; otherwise enter display total minus the current sensor value.
 
 ## Requirements
 
@@ -184,6 +228,9 @@ automation:
 ```
 
 ### More ideas: range, theft alarm, maintenance, smart charging & more
+
+<details>
+<summary>Click to expand automation examples (range, alarm, maintenance, smart charging, eco score, storage mode)</summary>
 
 The examples below build on the same entities. Replace the placeholders with
 your own: `notify.mobile_app_your_phone`, `switch.klever_charger` (a smart
@@ -531,6 +578,8 @@ entities:
   - entity: input_boolean.klever_vacation_mode
     name: Vacation mode
 ```
+
+</details>
 
 ## How it works
 
