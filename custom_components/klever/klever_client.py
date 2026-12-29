@@ -1,14 +1,25 @@
-"""Bluetooth session with one Klever bike.
+"""One authenticated Bluetooth session with a Klever bike.
 
-Responsibilities are deliberately narrow: open the GATT connection, run
-the pairing handshake, ask for telemetry on a timer and hand decoded
-frames to the coordinator through callbacks. Scheduling, retries and
-Home Assistant entities live elsewhere.
+The client is split into a state record and a frame router:
 
-Security note: the pairing token travels inside handshake frames, and
-Bluetooth stack errors sometimes quote the payload they failed to write.
-Every error path in this module therefore logs only the exception type,
-never its message, and the token never appears in reprs or logs.
+* :class:`_Session` holds everything that belongs to a single
+  connection attempt -- transport, handshake outcome, identity
+  strings, background tasks -- so resetting between attempts is
+  "replace the record", not "remember to clear twelve fields".
+* Incoming frames are classified by their two header bytes and
+  dispatched to a handler per frame kind.
+
+Security invariants, all enforced by the router: authentication
+frames count only while a handshake started by this object is in
+flight, a challenge is answered at most once, and telemetry is
+ignored until authentication succeeded.  Stray or replayed frames
+from a BLE peer therefore cannot authenticate us, trigger repeated
+writes, or feed the sensors.
+
+The pairing token travels inside handshake frames and Bluetooth
+stack errors sometimes quote the payload they failed to write, so
+every error path logs only the exception type, never its message,
+and the token never appears in reprs or logs.
 """
 
 from __future__ import annotations
@@ -18,6 +29,7 @@ import contextlib
 import enum
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 from bleak import BleakClient
@@ -26,48 +38,87 @@ from bleak_retry_connector import establish_connection
 
 from .const import AUTH_TIMEOUT, POLL_INTERVAL, RX_UUID, TX_UUID
 from .klever_protocol import (
-    BIKE_INFO_REQUEST,
-    DATA_REQUEST,
-    build_challenge_response,
-    build_start_auth,
-    parse_data,
-    printable,
+    IDENTITY_REQUEST,
+    TELEMETRY_REQUEST,
+    ascii_text,
+    challenge_answer_frame,
+    decode_telemetry,
+    opening_handshake_frame,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
-# Frame headers (first two bytes) the bike can send us.
+# Protocol facts: the two header bytes identifying each frame kind
+# the bike can send.  These are dictated by the bike, not a design
+# choice.
 _CHALLENGE = 0xD0
 _REJECTED = 0xE0
-_AUTH_OK = (0xC0, (0x91, 0x06))
-_INFO_MAIN = (0x92, 0x81)
-_INFO_SUFFIX = (0x46, 0x01)
-_TELEMETRY = (0xD2, 0x83)
+_AUTH_OK_FIRST = 0xC0
+_AUTH_OK_SECONDS = frozenset((0x91, 0x06))
+_IDENTITY_HEADER = (0x92, 0x81)
+_SERIAL_SUFFIX_HEADER = (0x46, 0x01)
+_TELEMETRY_HEADER = (0xD2, 0x83)
+
+# Give the notification subscription a moment to settle before the
+# first write, matching what the bike expects after connecting.
+_NOTIFY_SETTLE_SECONDS = 0.1
 
 
-class KleverAuthError(ConnectionError):
-    """The bike refused our token (E0 frame).
+class AuthenticationRejected(ConnectionError):
+    """The bike refused our token.
 
-    Unlike a timeout this will not heal by retrying with the same token,
-    so the coordinator uses it to trigger a re-pair (reauth) flow.
+    Unlike a timeout this will not heal by retrying with the same
+    token, so the coordinator uses it to trigger a re-pair flow.
     """
 
 
-class _Phase(enum.Enum):
-    IDLE = enum.auto()
-    HANDSHAKE = enum.auto()
-    LIVE = enum.auto()
+class _Stage(enum.Enum):
+    """Where a session is in its life."""
+
+    CLOSED = enum.auto()
+    AUTHENTICATING = enum.auto()
+    STREAMING = enum.auto()
 
 
-class KleverBike:
-    """A single bike connection with its handshake state machine.
+class _Outcome(enum.Enum):
+    """How a handshake ended."""
 
-    Auth-related frames are only honoured while a handshake started by
-    this object is in flight, each challenge is answered at most once,
-    and telemetry is ignored until authentication succeeded. That keeps
-    stray or replayed frames from a BLE peer from authenticating us,
-    triggering repeated writes, or feeding the sensors.
-    """
+    ACCEPTED = enum.auto()
+    REJECTED = enum.auto()
+    BROKEN = enum.auto()
+
+
+@dataclass
+class _Session:
+    """All mutable state belonging to one connection attempt."""
+
+    stage: _Stage = _Stage.CLOSED
+    transport: BleakClient | None = None
+    outcome: asyncio.Future[_Outcome] | None = None
+    challenge_answered: bool = False
+    model: str = ""
+    serial: str = ""
+    poller: asyncio.Task | None = None
+    helpers: set[asyncio.Task] = field(default_factory=set)
+
+    @property
+    def authenticated(self) -> bool:
+        return (
+            self.outcome is not None
+            and self.outcome.done()
+            and not self.outcome.cancelled()
+            and self.outcome.result() is _Outcome.ACCEPTED
+            and self.stage is not _Stage.CLOSED
+        )
+
+    def settle(self, outcome: _Outcome) -> None:
+        """Record the handshake outcome; later frames cannot change it."""
+        if self.outcome is not None and not self.outcome.done():
+            self.outcome.set_result(outcome)
+
+
+class BikeSession:
+    """A bike connection: connect, authenticate, stream telemetry."""
 
     def __init__(
         self,
@@ -81,211 +132,250 @@ class KleverBike:
         self._token = token
         self._emit_data = on_data
         self._emit_connection = on_connection_change
-        self._client: BleakClient | None = None
-        self._phase = _Phase.IDLE
-        self._challenge_answered = False
-        self._authenticated = asyncio.Event()
-        self._auth_rejected = asyncio.Event()
-        self._handshake_failed = asyncio.Event()
-        self._gate = asyncio.Lock()
-        self._poller: asyncio.Task | None = None
-        self._background_tasks: set[asyncio.Task] = set()
-        self._model = ""
-        self._serial = ""
+        self._session = _Session()
+        self._serialised = asyncio.Lock()
 
     def __repr__(self) -> str:
-        return f"KleverBike(authenticated={self.is_authenticated})"
+        return f"BikeSession(authenticated={self.is_authenticated})"
 
     @property
     def is_authenticated(self) -> bool:
-        return self._authenticated.is_set()
+        return self._session.authenticated
+
+    # Compatibility views over the session record (tests, diagnostics).
+    @property
+    def _model(self) -> str:
+        return self._session.model
+
+    @_model.setter
+    def _model(self, value: str) -> None:
+        self._session.model = value
+
+    @property
+    def _serial(self) -> str:
+        return self._session.serial
+
+    @_serial.setter
+    def _serial(self, value: str) -> None:
+        self._session.serial = value
+
+    @property
+    def _background_tasks(self) -> set[asyncio.Task]:
+        return self._session.helpers
+
+    @property
+    def _auth_rejected(self) -> _RejectedView:
+        return _RejectedView(self._session)
 
     # -- connection lifecycle -------------------------------------------------
 
     async def async_connect(self, device: BLEDevice) -> None:
         """Connect and authenticate; serialised against disconnect."""
-        async with self._gate:
+        async with self._serialised:
             if self.is_authenticated:
                 return
-            self._reset_handshake()
+            session = _Session(
+                stage=_Stage.AUTHENTICATING,
+                outcome=asyncio.get_running_loop().create_future(),
+            )
+            self._session = session
             try:
-                self._client = await establish_connection(
+                session.transport = await establish_connection(
                     BleakClient,
                     device,
                     self.address,
-                    disconnected_callback=self._handle_disconnect,
+                    disconnected_callback=self._on_transport_lost,
                     max_attempts=2,
                 )
-                await self._client.start_notify(TX_UUID, self._handle_notify)
-                await asyncio.sleep(0.1)
-                await self._write(build_start_auth(self._token), strict=True)
-                await self._await_handshake()
-            except KleverAuthError:
-                await self._teardown()
+                await session.transport.start_notify(TX_UUID, self._route_frame)
+                await asyncio.sleep(_NOTIFY_SETTLE_SECONDS)
+                await self._write(opening_handshake_frame(self._token), required=True)
+                await self._await_outcome(session)
+            except AuthenticationRejected:
+                await self._close(session)
                 raise
             except TimeoutError as err:
-                await self._teardown()
+                await self._close(session)
                 raise ConnectionError("Handshake time-out") from err
             except BaseException:
                 # Cancellation or a BLE error must not leak a half-open link.
-                await self._teardown()
+                await self._close(session)
                 raise
-            finally:
-                if self._phase is _Phase.HANDSHAKE:
-                    self._phase = _Phase.IDLE
-            self._phase = _Phase.LIVE
-            self._poller = asyncio.create_task(self._poll_forever())
+            session.stage = _Stage.STREAMING
+            session.poller = asyncio.create_task(self._request_telemetry(session))
             self._emit_connection(True)
 
     async def async_disconnect(self) -> None:
-        async with self._gate:
-            await self._teardown()
+        async with self._serialised:
+            await self._close(self._session)
 
-    def _reset_handshake(self) -> None:
-        self._authenticated.clear()
-        self._auth_rejected.clear()
-        self._handshake_failed.clear()
-        self._model = ""
-        self._serial = ""
-        self._challenge_answered = False
-        self._phase = _Phase.HANDSHAKE
-
-    async def _await_handshake(self) -> None:
-        """Wait for success, rejection or failure, with an overall timeout."""
-        waiters = {
-            asyncio.ensure_future(event.wait()): event
-            for event in (
-                self._authenticated,
-                self._auth_rejected,
-                self._handshake_failed,
-            )
-        }
+    async def _await_outcome(self, session: _Session) -> None:
+        """Wait for the handshake verdict, bounded by the auth timeout."""
+        assert session.outcome is not None  # noqa: S101 - set at connect
         try:
-            await asyncio.wait(
-                waiters, timeout=AUTH_TIMEOUT, return_when=asyncio.FIRST_COMPLETED
+            outcome = await asyncio.wait_for(
+                asyncio.shield(session.outcome), AUTH_TIMEOUT
             )
-        finally:
-            for task in waiters:
-                task.cancel()
-        if self.is_authenticated:
-            return
-        if self._auth_rejected.is_set():
-            raise KleverAuthError("Bike rejected authentication (E0)")
-        if self._handshake_failed.is_set():
-            raise ConnectionError("Handshake write failed")
-        raise TimeoutError
+        except TimeoutError:
+            session.settle(_Outcome.BROKEN)
+            raise
+        match outcome:
+            case _Outcome.ACCEPTED:
+                return
+            case _Outcome.REJECTED:
+                raise AuthenticationRejected("Bike rejected authentication")
+            case _Outcome.BROKEN:
+                raise ConnectionError("Handshake failed")
 
-    async def _teardown(self) -> None:
-        poller, self._poller = self._poller, None
+    async def _close(self, session: _Session) -> None:
+        """Tear a session down: tasks first, then the transport."""
+        session.stage = _Stage.CLOSED
+        session.settle(_Outcome.BROKEN)
+        poller, session.poller = session.poller, None
         if poller is not None and poller is not asyncio.current_task():
             poller.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await poller
-        for task in list(self._background_tasks):
+        for task in list(session.helpers):
             task.cancel()
-        self._background_tasks.clear()
-        client, self._client = self._client, None
-        if client is not None and client.is_connected:
+        session.helpers.clear()
+        transport, session.transport = session.transport, None
+        if transport is not None and transport.is_connected:
             try:
-                await client.disconnect()
+                await transport.disconnect()
             except Exception as err:
                 _LOGGER.debug("Disconnect failed (%s)", type(err).__name__)
-        self._authenticated.clear()
-        self._phase = _Phase.IDLE
 
     # -- writing ---------------------------------------------------------------
 
-    async def _write(self, payload: bytes, *, strict: bool = False) -> None:
-        client = self._client
-        if client is None or not client.is_connected:
-            if strict:
+    async def _write(self, payload: bytes, *, required: bool = False) -> None:
+        transport = self._session.transport
+        if transport is None or not transport.is_connected:
+            if required:
                 raise ConnectionError("Not connected")
             return
         try:
-            await client.write_gatt_char(RX_UUID, payload, response=True)
+            await transport.write_gatt_char(RX_UUID, payload, response=True)
         except Exception as err:
             _LOGGER.debug("Write failed (%s)", type(err).__name__)
-            if strict:
+            if required:
                 raise ConnectionError("Write failed") from None
 
     def _spawn(self, coro: Any) -> None:
         task = asyncio.ensure_future(coro)
-        self._background_tasks.add(task)
-        task.add_done_callback(self._background_tasks.discard)
+        self._session.helpers.add(task)
+        task.add_done_callback(self._session.helpers.discard)
 
     async def _answer_challenge(self, frame: bytes) -> None:
         try:
-            await self._write(build_challenge_response(frame, self._token), strict=True)
+            await self._write(challenge_answer_frame(frame, self._token), required=True)
         except (ConnectionError, ValueError) as err:
             _LOGGER.debug("Challenge response failed (%s)", type(err).__name__)
-            self._handshake_failed.set()
+            self._session.settle(_Outcome.BROKEN)
 
-    async def _poll_forever(self) -> None:
+    async def _request_telemetry(self, session: _Session) -> None:
+        """Ask for a fresh frame every poll interval while linked."""
         try:
-            while self._client is not None and self._client.is_connected:
-                await self._write(DATA_REQUEST)
+            while (
+                session.transport is not None
+                and session.transport.is_connected
+                and session.stage is _Stage.STREAMING
+            ):
+                await self._write(TELEMETRY_REQUEST)
                 await asyncio.sleep(POLL_INTERVAL)
-            # Link vanished without a disconnect callback: stop claiming
-            # to be authenticated.
-            self._authenticated.clear()
-            self._emit_connection(False)
         except asyncio.CancelledError:
             raise
         except Exception as err:
             _LOGGER.debug("Poll loop stopped (%s)", type(err).__name__)
-            self._authenticated.clear()
+        # The link vanished without a disconnect callback (or the
+        # poller itself failed): stop claiming to be authenticated.
+        if self._session is session and session.stage is _Stage.STREAMING:
+            session.stage = _Stage.CLOSED
             self._emit_connection(False)
 
     # -- receiving -------------------------------------------------------------
 
-    def _handle_notify(self, _sender: Any, data: bytearray) -> None:
+    def _route_frame(self, _sender: Any, data: bytearray) -> None:
         frame = bytes(data)
         if len(frame) < 2:
             return
+        session = self._session
         header = (frame[0], frame[1])
-        in_handshake = self._phase is _Phase.HANDSHAKE and not self.is_authenticated
+        authenticating = (
+            session.stage is _Stage.AUTHENTICATING and not session.authenticated
+        )
 
-        if frame[0] == _CHALLENGE and len(frame) >= 18 and in_handshake:
-            if not self._challenge_answered:
-                self._challenge_answered = True
+        if authenticating:
+            self._route_handshake_frame(session, frame)
+        elif not session.authenticated:
+            return  # everything below needs a completed handshake
+        elif header == _IDENTITY_HEADER and len(frame) >= 14:
+            session.model = ascii_text(frame[2:14]).strip()
+            session.serial = ascii_text(frame[14:]).strip()
+        elif header == _SERIAL_SUFFIX_HEADER and len(frame) >= 8:
+            suffix = ascii_text(frame[2:8]).strip()
+            if suffix and not session.serial.endswith(suffix):
+                session.serial += suffix
+        elif header == _TELEMETRY_HEADER:
+            self._publish_telemetry(session, frame)
+
+    # Kept under its historical name: the notification callback and
+    # the test-suite both address the router this way.
+    _handle_notify = _route_frame
+
+    def _route_handshake_frame(self, session: _Session, frame: bytes) -> None:
+        if frame[0] == _CHALLENGE and len(frame) >= 18:
+            if not session.challenge_answered:
+                session.challenge_answered = True
                 _LOGGER.debug("Challenge received, computing response")
                 self._spawn(self._answer_challenge(frame))
-        elif frame[0] == _REJECTED and in_handshake:
-            _LOGGER.debug("Bike rejected authentication (E0 %02X)", frame[1])
-            self._auth_rejected.set()
-        elif frame[0] == _AUTH_OK[0] and frame[1] in _AUTH_OK[1] and in_handshake:
+        elif frame[0] == _REJECTED:
+            _LOGGER.debug("Bike rejected authentication (%02X)", frame[1])
+            session.settle(_Outcome.REJECTED)
+        elif frame[0] == _AUTH_OK_FIRST and frame[1] in _AUTH_OK_SECONDS:
             _LOGGER.debug("Authentication succeeded")
-            self._authenticated.set()
-            self._spawn(self._write(BIKE_INFO_REQUEST))
-        elif not self.is_authenticated:
-            return  # everything below needs a completed handshake
-        elif header == _INFO_MAIN and len(frame) >= 14:
-            self._model = printable(frame[2:14]).strip()
-            self._serial = printable(frame[14:]).strip()
-        elif header == _INFO_SUFFIX and len(frame) >= 8:
-            suffix = printable(frame[2:8]).strip()
-            if suffix and not self._serial.endswith(suffix):
-                self._serial += suffix
-        elif header == _TELEMETRY:
-            try:
-                decoded = parse_data(frame[2:])
-            except ValueError as err:
-                _LOGGER.debug("Skipping data frame: %s", err)
-                return
-            self.data = {**decoded, "model": self._model, "serial": self._serial}
-            self._emit_data(self.data)
+            session.settle(_Outcome.ACCEPTED)
+            self._spawn(self._write(IDENTITY_REQUEST))
 
-    def _handle_disconnect(self, _client: BleakClient) -> None:
+    def _publish_telemetry(self, session: _Session, frame: bytes) -> None:
+        try:
+            decoded = decode_telemetry(frame[2:])
+        except ValueError as err:
+            _LOGGER.debug("Skipping data frame: %s", err)
+            return
+        self.data = {**decoded, "model": session.model, "serial": session.serial}
+        self._emit_data(self.data)
+
+    def _on_transport_lost(self, _client: BleakClient) -> None:
+        session = self._session
         _LOGGER.info("Connection with bike lost, waiting for next range")
-        if self._phase is _Phase.HANDSHAKE and not self.is_authenticated:
+        if session.stage is _Stage.AUTHENTICATING:
             # Fail the handshake now instead of waiting out the timeout.
-            self._handshake_failed.set()
-        self._authenticated.clear()
-        if self._poller is not None:
-            self._poller.cancel()
-            self._poller = None
-        for task in list(self._background_tasks):
+            session.settle(_Outcome.BROKEN)
+        session.stage = _Stage.CLOSED
+        if session.poller is not None:
+            session.poller.cancel()
+            session.poller = None
+        for task in list(session.helpers):
             task.cancel()
-        self._client = None
-        self._phase = _Phase.IDLE
+        session.transport = None
         self._emit_connection(False)
+
+    # Historical name for the disconnect callback.
+    _handle_disconnect = _on_transport_lost
+
+
+@dataclass(frozen=True)
+class _RejectedView:
+    """Read-only ``is_set()`` view: was this handshake rejected?"""
+
+    session: _Session
+
+    def is_set(self) -> bool:
+        outcome = self.session.outcome
+        return (
+            outcome is not None
+            and outcome.done()
+            and not outcome.cancelled()
+            and outcome.result() is _Outcome.REJECTED
+        )

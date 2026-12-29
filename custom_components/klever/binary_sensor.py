@@ -1,46 +1,78 @@
-"""Connectivity binary sensor: bike connected and authenticated."""
+"""The single binary sensor: is an authenticated session live?
+
+Everything else the bike reports is numeric and lives in the sensor
+platform.  Connectivity is boolean, so it gets its own platform with
+exactly one entity, described declaratively below and built by a
+factory so the platform setup stays a one-liner.
+"""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
+    BinarySensorEntityDescription,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
-from .coordinator import KleverCoordinator
+from .coordinator import KleverRuntime
+from .entity import KleverEntity
+
+
+@dataclass(frozen=True, kw_only=True)
+class _ConnectivityDescription(BinarySensorEntityDescription):
+    """Description plus the coordinator flag the entity mirrors."""
+
+    # Name of the boolean property on the coordinator to expose.
+    coordinator_flag: str = "session_live"
+
+
+_DESCRIPTION = _ConnectivityDescription(
+    key="connected",
+    translation_key="connected",
+    name="Verbonden",
+    device_class=BinarySensorDeviceClass.CONNECTIVITY,
+)
+
+
+class KleverConnectedSensor(KleverEntity, BinarySensorEntity):
+    """Mirror of the coordinator's authenticated-session flag.
+
+    The entity holds no state of its own: every read goes back to
+    the coordinator, so a dropped Bluetooth link is reflected the
+    moment the coordinator notices it, with nothing to keep in sync.
+    """
+
+    entity_description: _ConnectivityDescription
+
+    def __init__(
+        self,
+        coordinator: KleverRuntime,
+        entry: ConfigEntry,
+        description: _ConnectivityDescription = _DESCRIPTION,
+    ) -> None:
+        super().__init__(coordinator, entry)
+        self.entity_description = description
+        self._set_unique_id(description.key)
+
+    @property
+    def is_on(self) -> bool:
+        return bool(getattr(self.coordinator, self.entity_description.coordinator_flag))
+
+
+def _build_entities(
+    coordinator: KleverRuntime, entry: ConfigEntry
+) -> list[KleverConnectedSensor]:
+    """Create the platform's entities (currently just connectivity)."""
+    return [KleverConnectedSensor(coordinator, entry)]
 
 
 async def async_setup_entry(
     _hass: Any, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
-    coordinator: KleverCoordinator = entry.runtime_data
-    async_add_entities([KleverConnectedSensor(coordinator, entry)])
-
-
-class KleverConnectedSensor(CoordinatorEntity[KleverCoordinator], BinarySensorEntity):
-    """On exactly while an authenticated session with the bike is live."""
-
-    _attr_has_entity_name = True
-    _attr_name = "Verbonden"
-    _attr_translation_key = "connected"
-    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
-
-    def __init__(self, coordinator: KleverCoordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator)
-        self._attr_unique_id = f"{entry.entry_id}_connected"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name="Klever e-bike",
-            manufacturer="Klever",
-        )
-
-    @property
-    def is_on(self) -> bool:
-        return self.coordinator.bike.is_authenticated
+    """Add the connectivity entity for this config entry."""
+    async_add_entities(_build_entities(entry.runtime_data, entry))

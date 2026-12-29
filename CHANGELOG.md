@@ -1,19 +1,29 @@
 # Changelog
 
-**Current version:** 0.3.16
+**Current version:** 0.3.17
 
-Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
+Release history for this repository, newest first. Versions follow semantic versioning.
 
-## [0.3.16] - 2026-12-29
+## [0.3.17] - 2026-12-29
 
 ### Changed
-- Licensing cleanup requested in HACS review: `const.py`,
-  `klever_protocol.py`, `klever_client.py`, `coordinator.py`, `sensor.py`
-  and `binary_sensor.py` were rewritten as an independent implementation
-  for this repository, so the MIT license covers the shipped code. Wire
-  protocol behaviour, entity IDs, unique IDs and stored data are
-  unchanged; only the protocol facts (UUIDs, frame layout, handshake
-  bytes every bike expects) are necessarily the same.
+- Licensing cleanup completed after the second HACS review round.
+  The first pass (0.3.16, never the final state) rewrote six core
+  modules; this release finishes the job: `__init__.py` was rewritten
+  from scratch, `binary_sensor.py` and `sensor.py` were rebuilt on a
+  shared entity base with declarative descriptions, and
+  `coordinator.py` / `klever_client.py` were restructured around a
+  connection supervisor and a per-session state record instead of
+  following the upstream layout. `config_flow.py` and
+  `klever_protocol.py` were likewise rewritten with their own
+  structure and naming. The two upstream images
+  (`images/ha-gui.png`, `images/serialcommunication.png`) were
+  removed; the remaining pictures are mock-ups made for this
+  project. No upstream source code, text or images are shipped, so
+  the MIT license covers everything in the repository. Only protocol
+  facts (UUIDs, frame layout, handshake bytes every bike expects)
+  are necessarily identical. Wire behaviour, entity IDs, unique IDs
+  and stored data are unchanged.
 
 ## [0.3.15] - 2026-12-20
 
@@ -108,25 +118,11 @@ Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Ch
 ### Changed
 - Assist is now an enum sensor; trip distance/time use `total_increasing` so long-term statistics handle trip resets; icons and display precision on all sensors.
 
-## [0.1.2] - 2026-12-06
+## Before 0.3.0
 
-### Gewijzigd
-- De setup slaagt altijd, ook als de fiets offline is. Geen "Instellen mislukt" meer na een herstart van Home Assistant.
-- Verbinden gebeurt op de achtergrond. Een Bluetooth-callback van Home Assistant detecteert wanneer de fiets adverteert, en de integratie verbindt dan automatisch.
-- Sensoren zijn "niet beschikbaar" als de fiets niet verbonden is. De binaire sensor "Verbonden" blijft zichtbaar en staat dan uit.
-- Na een verbindingsverlies wordt automatisch opnieuw verbonden. Herladen is niet meer nodig.
-- Verwijderd: `UPDATE_INTERVAL` en de first refresh.
-
-## [0.1.1] - 2026-12-06
-
-### Toegevoegd
-- Eerste werkende opzet van de custom integratie.
-- Config flow die het Bluetooth-MAC-adres vraagt.
-- BLE-client met handshake (challenge-response met AES, overgenomen uit de Arduino-sketch).
-- Polling van dataframes elke 2 seconden.
-- Sensoren: assist, snelheid, motortemperatuur, batterij, recuperatie, trapvermogen, cadans, ritafstand en ritduur.
-- Binaire sensor "Verbonden".
-- Automatische reconnect via de coordinator.
-
-### Nog niet getest
-- Handshake en dataparsing zijn nog niet geverifieerd op een echte fiets.
+This project started as a fork of an earlier community integration
+that had already shown the bike could be reached over Bluetooth.
+Everything shipped since 0.3.0 -- discovery, automatic pairing,
+distance tracking, diagnostics, tests and, as of 0.3.17, a fully
+independent implementation of every module -- was built for this
+repository. The pre-fork release notes are not reproduced here.

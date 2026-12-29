@@ -61,8 +61,8 @@ def make_frame(
     return payload
 
 
-def test_parse_data():
-    data = protocol.parse_data(make_frame())
+def test_decode_telemetry():
+    data = protocol.decode_telemetry(make_frame())
     assert data == {
         "assist": "max",
         "speed": 25.3,
@@ -76,47 +76,47 @@ def test_parse_data():
     }
 
 
-def test_parse_data_assist_levels():
-    assert protocol.parse_data(make_frame(assist=0))["assist"] == "off"
-    assert protocol.parse_data(make_frame(assist=1))["assist"] == "eco"
-    assert protocol.parse_data(make_frame(assist=2))["assist"] == "tour"
-    assert protocol.parse_data(make_frame(assist=9))["assist"] == "unknown"
+def test_decode_telemetry_assist_levels():
+    assert protocol.decode_telemetry(make_frame(assist=0))["assist"] == "off"
+    assert protocol.decode_telemetry(make_frame(assist=1))["assist"] == "eco"
+    assert protocol.decode_telemetry(make_frame(assist=2))["assist"] == "tour"
+    assert protocol.decode_telemetry(make_frame(assist=9))["assist"] == "unknown"
 
 
-def test_parse_data_too_short():
+def test_decode_telemetry_too_short():
     with pytest.raises(ValueError):
-        protocol.parse_data(b"\x03\x00\x00")
+        protocol.decode_telemetry(b"\x03\x00\x00")
 
 
-def test_build_start_auth():
-    frame = protocol.build_start_auth("123456789012345")
+def test_opening_handshake_frame():
+    frame = protocol.opening_handshake_frame("123456789012345")
     assert frame == bytes([0xCF, 0x10]) + b"123456789012345"
 
 
-def test_encrypt_step_is_its_own_inverse():
+def test_apply_keystream_block_is_its_own_inverse():
     data = bytes(range(16))
-    once = protocol.encrypt_step(const.KEY0, 1, data, const.NONCE0)
+    once = protocol.apply_keystream_block(const.KEY0, 1, data, const.NONCE0)
     assert once != data
-    assert protocol.encrypt_step(const.KEY0, 1, once, const.NONCE0) == data
+    assert protocol.apply_keystream_block(const.KEY0, 1, once, const.NONCE0) == data
 
 
 def test_challenge_response_shape_and_determinism():
     challenge = bytes([0xD0, 0x11]) + bytes(range(16))
-    resp = protocol.build_challenge_response(challenge, "123456789012345")
+    resp = protocol.challenge_answer_frame(challenge, "123456789012345")
     assert resp[:2] == bytes([0xD0, 0x11])
     assert len(resp) == 18
     # Same challenge + token -> same response; other token -> different.
-    assert protocol.build_challenge_response(challenge, "123456789012345") == resp
-    assert protocol.build_challenge_response(challenge, "999999999999999") != resp
+    assert protocol.challenge_answer_frame(challenge, "123456789012345") == resp
+    assert protocol.challenge_answer_frame(challenge, "999999999999999") != resp
 
 
 def test_challenge_too_short():
     with pytest.raises(ValueError):
-        protocol.build_challenge_response(b"\xd0\x11\x00", "123456789012345")
+        protocol.challenge_answer_frame(b"\xd0\x11\x00", "123456789012345")
 
 
-def test_printable():
-    assert protocol.printable(b"Klever\x00\xff N") == "Klever N"
+def test_ascii_text():
+    assert protocol.ascii_text(b"Klever\x00\xff N") == "Klever N"
 
 
 # --- DistanceTracker -------------------------------------------------------
@@ -161,24 +161,24 @@ def test_distance_persistence_roundtrip():
 def test_token_validation_never_leaks_token():
     for bad in ("123", "12345678901234a", "", None, 123456789012345):
         with pytest.raises(ValueError) as excinfo:
-            protocol.build_start_auth(bad)
+            protocol.opening_handshake_frame(bad)
         assert str(bad) not in str(excinfo.value) or bad in ("", None)
     with pytest.raises(ValueError):
-        protocol.build_challenge_response(bytes([0xD0, 0x11]) + bytes(16), "short")
+        protocol.challenge_answer_frame(bytes([0xD0, 0x11]) + bytes(16), "short")
 
 
-def test_encrypt_step_rejects_bad_sizes():
+def test_apply_keystream_block_rejects_bad_sizes():
     with pytest.raises(ValueError):
-        protocol.encrypt_step(b"short", 0, b"x" * 16, const.NONCE0)
+        protocol.apply_keystream_block(b"short", 0, b"x" * 16, const.NONCE0)
     with pytest.raises(ValueError):
-        protocol.encrypt_step(const.KEY0, 0, b"x" * 17, const.NONCE0)
+        protocol.apply_keystream_block(const.KEY0, 0, b"x" * 17, const.NONCE0)
     with pytest.raises(ValueError):
-        protocol.encrypt_step(const.KEY0, 0, b"x" * 16, b"short")
+        protocol.apply_keystream_block(const.KEY0, 0, b"x" * 16, b"short")
 
 
-def test_parse_data_battery_clamped():
-    assert protocol.parse_data(make_frame(battery=255))["battery"] == 100
-    assert protocol.parse_data(make_frame(battery=0))["battery"] == 0
+def test_decode_telemetry_battery_clamped():
+    assert protocol.decode_telemetry(make_frame(battery=255))["battery"] == 100
+    assert protocol.decode_telemetry(make_frame(battery=0))["battery"] == 0
 
 
 def test_distance_rejects_nan_inf_and_corrupt_store():
@@ -332,10 +332,13 @@ def test_client_e0_raises_auth_error_without_logging_token(caplog):
 
     client_mod.establish_connection = fake_establish
     token = "123456789012345"
-    bike = client_mod.KleverBike(
+    bike = client_mod.BikeSession(
         "AA:BB:CC:DD:EE:FF", token, lambda d: None, lambda c: None
     )
-    with caplog.at_level(logging.DEBUG), pytest.raises(client_mod.KleverAuthError):
+    with (
+        caplog.at_level(logging.DEBUG),
+        pytest.raises(client_mod.AuthenticationRejected),
+    ):
         asyncio.run(bike.async_connect(object()))
     assert token not in caplog.text
     assert token not in repr(bike)
@@ -355,7 +358,7 @@ def test_client_handshake_success_and_serial_dedupe(caplog):
     client_mod.establish_connection = fake_establish
     token = "123456789012345"
     seen = []
-    bike = client_mod.KleverBike(
+    bike = client_mod.BikeSession(
         "AA:BB:CC:DD:EE:FF", token, seen.append, lambda c: None
     )
 
@@ -376,7 +379,7 @@ def test_client_handshake_success_and_serial_dedupe(caplog):
 def test_client_ignores_data_before_auth():
     client_mod = _load_client()
     seen = []
-    bike = client_mod.KleverBike(
+    bike = client_mod.BikeSession(
         "AA:BB:CC:DD:EE:FF", "123456789012345", seen.append, lambda c: None
     )
     bike._handle_notify(None, bytearray([0xD2, 0x83]) + bytearray(make_frame()))
@@ -401,7 +404,7 @@ def test_client_write_failure_fails_fast_not_timeout():
         return fake
 
     client_mod.establish_connection = fake_establish
-    bike = client_mod.KleverBike(
+    bike = client_mod.BikeSession(
         "AA:BB:CC:DD:EE:FF", "123456789012345", lambda d: None, lambda c: None
     )
     with pytest.raises(ConnectionError):
@@ -427,17 +430,18 @@ def test_translation_keys_match_sensor_keys():
     import ast
     import json
 
-    # Sensor descriptions are generated from the _TABLE declaration, with
-    # translation_key set to the table key; read those keys via the AST.
+    # Sensor descriptions are declared in DESCRIPTIONS through the
+    # _base/_measured/_accumulating factories, key first; read the
+    # keys via the AST.
     tree = ast.parse((PKG_DIR / "sensor.py").read_text())
-    table = next(
+    declarations = next(
         node.value
         for node in tree.body
         if isinstance(node, ast.AnnAssign)
         and isinstance(node.target, ast.Name)
-        and node.target.id == "_TABLE"
+        and node.target.id == "DESCRIPTIONS"
     )
-    keys = [row.elts[0].value for row in table.elts]
+    keys = [call.args[0].value for call in declarations.elts]
     assert len(keys) == 10
     assert len(set(keys)) == 10
     for rel in ("strings.json", "translations/en.json", "translations/nl.json"):
@@ -452,7 +456,7 @@ def test_token_rejects_non_ascii_digits():
     arabic = "١٢٣٤٥٦٧٨٩٠١٢٣٤٥"  # 15 Arabic-Indic digits: \d matches, ASCII fails
     assert len(arabic) == 15
     with pytest.raises(ValueError):
-        protocol.build_start_auth(arabic)
+        protocol.opening_handshake_frame(arabic)
     cf = _load_config_flow()
     assert cf.valid_token(arabic) is None
     assert cf.valid_token("12345 67890 12345") == "123456789012345"
@@ -460,15 +464,15 @@ def test_token_rejects_non_ascii_digits():
     assert cf.normalize_address("aabb.ccdd.eeff") == "AA:BB:CC:DD:EE:FF"
 
 
-def test_encrypt_step_rejects_bad_counter():
+def test_apply_keystream_block_rejects_bad_counter():
     for bad in (-1, 1.5, True, "1"):
         with pytest.raises(ValueError):
-            protocol.encrypt_step(const.KEY0, bad, b"x" * 16, const.NONCE0)
+            protocol.apply_keystream_block(const.KEY0, bad, b"x" * 16, const.NONCE0)
 
 
 def test_client_ignores_auth_frames_outside_handshake():
     client_mod = _load_client()
-    bike = client_mod.KleverBike(
+    bike = client_mod.BikeSession(
         "AA:BB:CC:DD:EE:FF", "123456789012345", lambda d: None, lambda c: None
     )
     # Auth-ok / challenge / E0 with no handshake in flight: all ignored.
@@ -490,7 +494,7 @@ def test_client_answers_challenge_and_auth_ok_once():
         return fake
 
     client_mod.establish_connection = fake_establish
-    bike = client_mod.KleverBike(
+    bike = client_mod.BikeSession(
         "AA:BB:CC:DD:EE:FF", "123456789012345", lambda d: None, lambda c: None
     )
 
@@ -530,7 +534,7 @@ def test_client_disconnect_during_handshake_fails_fast():
         return fake
 
     client_mod.establish_connection = fake_establish
-    bike = client_mod.KleverBike(
+    bike = client_mod.BikeSession(
         "AA:BB:CC:DD:EE:FF", "123456789012345", lambda d: None, lambda c: None
     )
     bike_ref.append(bike)
@@ -538,7 +542,7 @@ def test_client_disconnect_during_handshake_fails_fast():
         asyncio.run(asyncio.wait_for(bike.async_connect(object()), timeout=2))
 
 
-def test_parse_data_rejects_implausible_frames():
+def test_decode_telemetry_rejects_implausible_frames():
     for kwargs in (
         {"speed_x10": 65535},
         {"temp": 255},
@@ -548,19 +552,19 @@ def test_parse_data_rejects_implausible_frames():
         {"trip_s": 4_000_000_000},
     ):
         with pytest.raises(ValueError):
-            protocol.parse_data(make_frame(**kwargs))
+            protocol.decode_telemetry(make_frame(**kwargs))
     with pytest.raises(ValueError):
-        protocol.parse_data("not bytes")
+        protocol.decode_telemetry("not bytes")
 
 
 def test_protocol_helpers_reject_wrong_types():
     with pytest.raises(ValueError):
-        protocol.encrypt_step(const.KEY0, 0, "x" * 16, const.NONCE0)
+        protocol.apply_keystream_block(const.KEY0, 0, "x" * 16, const.NONCE0)
     with pytest.raises(ValueError):
-        protocol.encrypt_step(const.KEY0, 2**32, b"x" * 16, const.NONCE0)
+        protocol.apply_keystream_block(const.KEY0, 2**32, b"x" * 16, const.NONCE0)
     with pytest.raises(ValueError):
-        protocol.build_challenge_response("x" * 18, "123456789012345")
-    assert protocol.printable("Klever") == ""
+        protocol.challenge_answer_frame("x" * 18, "123456789012345")
+    assert protocol.ascii_text("Klever") == ""
 
 
 def test_distance_rejects_absurd_totals():

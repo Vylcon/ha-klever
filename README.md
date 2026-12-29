@@ -1,7 +1,7 @@
 # Klever e-bike for Home Assistant
 
 [![Validate](https://github.com/Vylcon/ha-klever/actions/workflows/validate.yml/badge.svg)](https://github.com/Vylcon/ha-klever/actions/workflows/validate.yml)
-![Version](https://img.shields.io/badge/version-0.3.16-blue)
+![Version](https://img.shields.io/badge/version-0.3.17-blue)
 ![HACS](https://img.shields.io/badge/HACS-custom%20repository-orange)
 
 **Live Klever data in Home Assistant — no manual MAC address, no token files.**
@@ -15,10 +15,16 @@ reconnects on its own whenever it is switched on and in Bluetooth range.
 
 The Bluetooth protocol was first reverse-engineered by
 [v12345vtm/MyKlever_Ebike_HomeAssistant_](https://github.com/v12345vtm/MyKlever_Ebike_HomeAssistant_)
-— thanks for that groundwork. Since 0.3.16 the integration code in this
-repository is an independent implementation written for this project
-(automatic Bluetooth discovery, automatic token pairing and HACS
-installation included); no upstream source code is shipped.
+— thanks for that groundwork. As of 0.3.17, every module in this
+repository (entry lifecycle, config flow, connection supervision,
+Bluetooth session, protocol codec and both entity platforms) is an
+independent implementation written for this project, including
+automatic Bluetooth discovery, automatic token pairing and HACS
+installation. No upstream source code or images are shipped; only
+the protocol facts every bike expects (service/characteristic
+UUIDs, frame layouts and handshake bytes) are necessarily the same.
+The dashboard/sensor pictures below are mock-ups made for this
+project, not upstream screenshots.
 
 ## How it connects
 

@@ -13,7 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import CONF_ADDRESS, CONF_TOKEN, VERSION
-from .coordinator import KleverCoordinator
+from .coordinator import KleverRuntime
 
 TO_REDACT = {CONF_TOKEN, CONF_ADDRESS, "serial", "address", "token", "title"}
 
@@ -21,7 +21,7 @@ TO_REDACT = {CONF_TOKEN, CONF_ADDRESS, "serial", "address", "token", "title"}
 async def async_get_config_entry_diagnostics(
     _hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
-    coordinator: KleverCoordinator | None = getattr(entry, "runtime_data", None)
+    coordinator: KleverRuntime | None = getattr(entry, "runtime_data", None)
     return async_redact_data(
         {
             "integration_version": VERSION,

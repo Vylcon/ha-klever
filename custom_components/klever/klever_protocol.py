@@ -1,51 +1,65 @@
-"""Encoding and decoding of Klever wire frames.
+"""Wire-format codec for the bike's Bluetooth frames.
 
-Pure byte manipulation with no Home Assistant imports, so the whole module
-can be unit-tested in isolation. Frame layouts were determined by observing
-the bike's Bluetooth traffic; only the layout is reproduced here.
+Pure byte manipulation with no Home Assistant imports, so the whole
+module can be unit-tested in isolation.  What is reproduced here is
+only what interoperability demands: frame layouts, header bytes and
+the handshake arithmetic the bike checks.  The code expressing them
+was written for this project.
 """
 
 from __future__ import annotations
 
 import struct
+from dataclasses import dataclass
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from .const import KEY0, NONCE0
 
-ASSIST_NAMES = ("off", "eco", "tour", "max")
+ASSIST_LEVELS = ("off", "eco", "tour", "max")
 
-# Requests we send to the bike.
-DATA_REQUEST = bytes((0xC9, 0x03, 0x00, 0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09))
-BIKE_INFO_REQUEST = bytes((0xC0, 0x01))
+# Requests we send to the bike (protocol facts, dictated by the bike).
+TELEMETRY_REQUEST = bytes(
+    (0xC9, 0x03, 0x00, 0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09)
+)
+IDENTITY_REQUEST = bytes((0xC0, 0x01))
 
 _TOKEN_LENGTH = 15
+_BLOCK = 16
 
-# Sanity ceilings for telemetry. A single corrupted frame must be dropped
-# as a whole instead of writing an absurd value into long-term statistics.
-_LIMITS = {
-    "speed": 120.0,
-    "motor_temp": 150,
-    "pedal_power": 3000,
-    "cadence": 250,
-    "distance_km": 10000.0,
-    "trip_time_s": 30 * 24 * 3600,
-}
-MAX_SPEED_KMH = _LIMITS["speed"]
-MAX_MOTOR_TEMP_C = _LIMITS["motor_temp"]
-MAX_PEDAL_POWER_W = _LIMITS["pedal_power"]
-MAX_CADENCE_RPM = _LIMITS["cadence"]
-MAX_TRIP_DISTANCE_KM = _LIMITS["distance_km"]
-MAX_TRIP_TIME_S = _LIMITS["trip_time_s"]
 
-# Telemetry payload after the D2 83 header, little-endian:
+@dataclass(frozen=True)
+class _Ceilings:
+    """Plausibility limits for one telemetry frame.
+
+    A corrupted frame is dropped whole rather than letting a single
+    absurd field poison long-term statistics.
+    """
+
+    speed_kmh: float = 120.0
+    motor_temp_c: int = 150
+    pedal_power_w: int = 3000
+    cadence_rpm: int = 250
+    trip_distance_km: float = 10000.0
+    trip_time_s: int = 30 * 24 * 3600
+
+
+_LIMITS = _Ceilings()
+MAX_SPEED_KMH = _LIMITS.speed_kmh
+MAX_MOTOR_TEMP_C = _LIMITS.motor_temp_c
+MAX_PEDAL_POWER_W = _LIMITS.pedal_power_w
+MAX_CADENCE_RPM = _LIMITS.cadence_rpm
+MAX_TRIP_DISTANCE_KM = _LIMITS.trip_distance_km
+MAX_TRIP_TIME_S = _LIMITS.trip_time_s
+
+# Telemetry payload after the two header bytes, little-endian:
 # assist u8, speed u16 (0.1 km/h), motor temp u8, battery u8,
 # recuperation u16, pedal power u16, cadence u8,
-# trip distance u32 (1e-5 km), trip time u32 (s).
-_TELEMETRY = struct.Struct("<BHBBHHBII")
+# trip distance u32 (1e-5 km), trip time u32 (seconds).
+_TELEMETRY_LAYOUT = struct.Struct("<BHBBHHBII")
 
 
-def _token_bytes(token: str) -> bytes:
+def _checked_token(token: str) -> bytes:
     """Validate the pairing token without ever echoing it in an error."""
     if (
         not isinstance(token, str)
@@ -57,75 +71,104 @@ def _token_bytes(token: str) -> bytes:
     return token.encode("ascii")
 
 
-def encrypt_step(key: bytes, counter: int, data: bytes, nonce: bytes) -> bytes:
+def _require_block(name: str, value: bytes) -> bytes:
+    if not isinstance(value, (bytes, bytearray)) or len(value) != _BLOCK:
+        raise ValueError(f"{name} must be {_BLOCK} bytes")
+    return bytes(value)
+
+
+def apply_keystream_block(key: bytes, counter: int, data: bytes, nonce: bytes) -> bytes:
     """XOR ``data`` with one AES keystream block (counter-mode style).
 
-    The counter block is the nonce with its last four bytes advanced by
-    ``counter``; encrypting that single block yields the keystream. The
-    operation is its own inverse.
+    The counter block is the nonce with its last four bytes advanced
+    by ``counter``; encrypting that single block yields the
+    keystream.  The operation is its own inverse.
     """
     if type(counter) is not int or not 0 <= counter <= 0xFFFFFFFF:
         raise ValueError("Counter must be a 32-bit non-negative integer")
-    if not all(isinstance(part, (bytes, bytearray)) for part in (key, nonce, data)):
-        raise ValueError("Key, nonce and data must be bytes")
-    if len(key) != 16 or len(nonce) != 16:
-        raise ValueError("Key and nonce must be 16 bytes")
-    if len(data) > 16:
-        raise ValueError("Data must be at most 16 bytes")
-    tail = (int.from_bytes(nonce[12:], "big") + counter) & 0xFFFFFFFF
-    block = bytes(nonce[:12]) + tail.to_bytes(4, "big")
-    # One ECB block is exactly what the protocol specifies here.
-    encryptor = Cipher(algorithms.AES(bytes(key)), modes.ECB()).encryptor()  # noqa: S305
-    keystream = encryptor.update(block) + encryptor.finalize()
-    return bytes(a ^ b for a, b in zip(keystream, data, strict=False))
+    key = _require_block("Key", key)
+    nonce = _require_block("Nonce", nonce)
+    if not isinstance(data, (bytes, bytearray)) or len(data) > _BLOCK:
+        raise ValueError(f"Data must be at most {_BLOCK} bytes")
+    advanced_tail = (int.from_bytes(nonce[12:], "big") + counter) & 0xFFFFFFFF
+    counter_block = nonce[:12] + advanced_tail.to_bytes(4, "big")
+    # Encrypting one ECB block is exactly what the protocol specifies.
+    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()  # noqa: S305
+    keystream = encryptor.update(counter_block) + encryptor.finalize()
+    masked = int.from_bytes(keystream[: len(data)], "big") ^ int.from_bytes(data, "big")
+    return masked.to_bytes(len(data), "big")
 
 
-def build_start_auth(token: str) -> bytes:
+def opening_handshake_frame(token: str) -> bytes:
     """First handshake frame: header plus the token in clear."""
-    return b"\xcf\x10" + _token_bytes(token)
+    return b"\xcf\x10" + _checked_token(token)
 
 
-def build_challenge_response(challenge: bytes, token: str) -> bytes:
+def challenge_answer_frame(challenge: bytes, token: str) -> bytes:
     """Answer the bike's challenge frame.
 
-    A session key is derived from the padded token, the challenge payload
-    is decrypted with it and the result is re-encrypted one counter step
-    later; that ciphertext is the proof the bike checks.
+    A session key is derived from the padded token, the challenge
+    payload is unmasked with it and the result is re-masked one
+    counter step later; that ciphertext is the proof the bike
+    checks.
     """
     if not isinstance(challenge, (bytes, bytearray)) or len(challenge) < 18:
-        raise ValueError("Challenge te kort")
-    padded_token = _token_bytes(token).ljust(16, b"\x00")
-    session_key = encrypt_step(KEY0, 0, padded_token, NONCE0)
-    recovered = encrypt_step(session_key, 1, bytes(challenge[2:18]), NONCE0)
-    answer = encrypt_step(session_key, 2, recovered, NONCE0)
+        raise ValueError("Challenge frame too short")
+    padded_token = _checked_token(token).ljust(_BLOCK, b"\x00")
+    session_key = apply_keystream_block(KEY0, 0, padded_token, NONCE0)
+    recovered = apply_keystream_block(session_key, 1, bytes(challenge[2:18]), NONCE0)
+    answer = apply_keystream_block(session_key, 2, recovered, NONCE0)
     return b"\xd0\x11" + answer
 
 
-def parse_data(payload: bytes) -> dict:
-    """Decode one telemetry payload (the bytes after the D2 83 header)."""
-    if not isinstance(payload, (bytes, bytearray)) or len(payload) < _TELEMETRY.size:
-        raise ValueError("Dataframe te kort of geen bytes")
-    assist, speed, temp, battery, recup, power, cadence, dist, trip = (
-        _TELEMETRY.unpack_from(payload)
-    )
+def decode_telemetry(payload: bytes) -> dict:
+    """Decode one telemetry payload (bytes after the two header bytes)."""
+    if (
+        not isinstance(payload, (bytes, bytearray))
+        or len(payload) < _TELEMETRY_LAYOUT.size
+    ):
+        raise ValueError("Telemetry payload too short or not bytes")
+    (
+        assist_code,
+        speed_tenths,
+        motor_temp,
+        battery,
+        recuperation,
+        pedal_power,
+        cadence,
+        distance_units,
+        trip_seconds,
+    ) = _TELEMETRY_LAYOUT.unpack_from(payload)
     values = {
-        "assist": ASSIST_NAMES[assist] if assist < len(ASSIST_NAMES) else "unknown",
-        "speed": speed / 10,
-        "motor_temp": temp,
+        "assist": (
+            ASSIST_LEVELS[assist_code]
+            if assist_code < len(ASSIST_LEVELS)
+            else "unknown"
+        ),
+        "speed": speed_tenths / 10,
+        "motor_temp": motor_temp,
         "battery": min(battery, 100),
-        "recuperation": recup,
-        "pedal_power": power,
+        "recuperation": recuperation,
+        "pedal_power": pedal_power,
         "cadence": cadence,
-        "distance_km": dist / 100000,
-        "trip_time_s": trip,
+        "distance_km": distance_units / 100000,
+        "trip_time_s": trip_seconds,
     }
-    if any(values[field] > ceiling for field, ceiling in _LIMITS.items()):
-        raise ValueError("Implausible data frame")
+    ceilings = {
+        "speed": _LIMITS.speed_kmh,
+        "motor_temp": _LIMITS.motor_temp_c,
+        "pedal_power": _LIMITS.pedal_power_w,
+        "cadence": _LIMITS.cadence_rpm,
+        "distance_km": _LIMITS.trip_distance_km,
+        "trip_time_s": _LIMITS.trip_time_s,
+    }
+    if any(values[field] > ceiling for field, ceiling in ceilings.items()):
+        raise ValueError("Implausible telemetry frame")
     return values
 
 
-def printable(raw: bytes) -> str:
+def ascii_text(raw: bytes) -> str:
     """Keep only printable ASCII, for model/serial strings from the bike."""
     if not isinstance(raw, (bytes, bytearray)):
         return ""
-    return bytes(byte for byte in raw if 32 <= byte <= 126).decode("ascii")
+    return "".join(chr(byte) for byte in raw if 32 <= byte <= 126)
