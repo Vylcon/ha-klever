@@ -6,7 +6,7 @@ bytes during the handshake, so they cannot be chosen freely.
 """
 
 DOMAIN = "klever"
-VERSION = "0.3.17"
+VERSION = "0.3.18"
 
 # Config-entry keys.
 CONF_ADDRESS = "address"

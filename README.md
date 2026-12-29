@@ -1,8 +1,10 @@
 # Klever e-bike for Home Assistant
 
 [![Validate](https://github.com/Vylcon/ha-klever/actions/workflows/validate.yml/badge.svg)](https://github.com/Vylcon/ha-klever/actions/workflows/validate.yml)
-![Version](https://img.shields.io/badge/version-0.3.17-blue)
+![Version](https://img.shields.io/badge/version-0.3.18-blue)
 ![HACS](https://img.shields.io/badge/HACS-custom%20repository-orange)
+
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Vylcon&repository=ha-klever&category=integration)
 
 **Live Klever data in Home Assistant — no manual MAC address, no token files.**
 
@@ -80,7 +82,7 @@ Illustrative mock-ups with example values (not screenshots of a real bike):
 
 ## Requirements
 
-- Home Assistant 2024.4 or newer (for `runtime_data`)
+- Home Assistant 2024.11 or newer
 - Bluetooth in range of HA, via a built-in adapter or an **ESPHome Bluetooth proxy**
 - The Klever app must not keep the bike connected at the same time. Many bikes accept only one BLE connection.
 

@@ -1,31 +1,38 @@
-# HACS default store submission — checklist
+# HACS default store submission — status
 
-Status 27 Dec 2026: not yet submitted. Code side is ready; the remaining
-steps need the GitHub web UI (repository settings, release, PR).
+Status 29 Dec 2026: submitted. PR
+[hacs/default#17360](https://github.com/hacs/default/pull/17360)
+("Add Vylcon/ha-klever") is open, all checks green, awaiting
+re-review by frenck. Until it is merged and scanned, installation
+stays via HACS custom repository (see README badge).
 
-## Already in place
-- Public repo, MIT license, README, `hacs.json` with name
-- `manifest.json`: domain, documentation, issue_tracker, codeowners, name, version
+## Done
+- Public repo, MIT license, README, `hacs.json`
+  (minimum Home Assistant 2024.11.0 since 0.3.18; no
+  `render_readme` key)
+- `manifest.json`: domain, documentation, issue_tracker,
+  codeowners, name, version
 - Brand assets: `custom_components/klever/brand/icon.png` (+ @2x)
-- CI: tests + ruff, hassfest, HACS action (category: integration)
-- Works as HACS custom repository (verified in owner's HA)
+- CI: tests + ruff, hassfest, HACS action (category: integration),
+  no ignores
+- Issues enabled, repo description and topics set
+- Full GitHub releases published (latest: v0.3.18)
+- Licensing: this repo started as a fork of
+  v12345vtm/MyKlever_Ebike_HomeAssistant_ (no license upstream).
+  After frenck's review rounds, every module was rewritten as an
+  independent implementation (0.3.16 first pass, completed in
+  0.3.17) and the upstream images were removed, so the MIT
+  license covers everything shipped. Only protocol facts
+  (UUIDs, frame layout, handshake bytes) are necessarily the
+  same. An upstream issue also asks the author to add an
+  open-source license as an extra route.
+- PR template links point at the current release and the
+  HACS/hassfest action runs; keep them updated on each release
+  while the PR is open.
 
-## To do in GitHub web UI, in this order
-1. Repo Settings: enable **Issues**.
-2. Repo About: description
-   `Klever e-bike for Home Assistant — live BLE sensors, automatic Bluetooth discovery and token pairing, ESPHome Bluetooth proxy support`
-   Topics: `home-assistant`, `hacs`, `klever`, `ebike`, `bluetooth`, `esphome`
-3. Remove `ignore: issues topics` from `.github/workflows/validate.yml`
-   (HACS action must pass with no errors and no ignores), push, wait CI green.
-4. Create a full GitHub **release** (not just a tag) for the current version,
-   notes from CHANGELOG.md.
-5. Fork `hacs/default`, branch from `master`, add `Vylcon/ha-klever`
-   alphabetically to the `integration` file, open PR and fill the template
-   completely. Only the repo owner/major contributor may submit; PR must be
-   editable (not from an organization).
-6. Review can take months; until merged, custom-repository install stays
-   the documented route.
-
-Note: this repo is a fork of v12345vtm/MyKlever_Ebike_HomeAssistant_.
-If HACS reviewers flag the fork status, detach the fork via GitHub Support
-or recreate as a standalone repo with history preserved.
+## Remaining
+1. Wait for frenck's re-review; address any new comments,
+   publish a new release if code changes, and re-request review.
+2. After merge: wait for the next HACS scan, then update the
+   README install section (drop the custom-repository step and
+   the "custom repository" badge).

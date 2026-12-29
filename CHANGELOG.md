@@ -1,8 +1,18 @@
 # Changelog
 
-**Current version:** 0.3.17
+**Current version:** 0.3.18
 
 Release history for this repository, newest first. Versions follow semantic versioning.
+
+## [0.3.18] - 2026-12-29
+
+### Fixed
+- Minimum Home Assistant version corrected to 2024.11 in `hacs.json`
+  and the README (the code uses APIs that do not exist in 2024.4,
+  so older installs would break). Removed the obsolete
+  `render_readme` key from `hacs.json`, added a My Home Assistant
+  install badge to the README and refreshed the HACS submission
+  checklist.
 
 ## [0.3.17] - 2026-12-29
 
