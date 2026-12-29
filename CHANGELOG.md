@@ -1,8 +1,19 @@
 # Changelog
 
-**Current version:** 0.3.15
+**Current version:** 0.3.16
 
 Alle belangrijke wijzigingen per versie staan hier. Het formaat volgt [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en de versienummering volgt [Semantic Versioning](https://semver.org/lang/nl/).
+
+## [0.3.16] - 2026-12-29
+
+### Changed
+- Licensing cleanup requested in HACS review: `const.py`,
+  `klever_protocol.py`, `klever_client.py`, `coordinator.py`, `sensor.py`
+  and `binary_sensor.py` were rewritten as an independent implementation
+  for this repository, so the MIT license covers the shipped code. Wire
+  protocol behaviour, entity IDs, unique IDs and stored data are
+  unchanged; only the protocol facts (UUIDs, frame layout, handshake
+  bytes every bike expects) are necessarily the same.
 
 ## [0.3.15] - 2026-12-20
 

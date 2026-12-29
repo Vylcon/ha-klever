@@ -424,12 +424,22 @@ def test_is_klever_discovery_match():
 
 
 def test_translation_keys_match_sensor_keys():
+    import ast
     import json
-    import re
 
-    sensor_src = (PKG_DIR / "sensor.py").read_text()
-    keys = re.findall(r'translation_key="([a-z_]+)"', sensor_src)
+    # Sensor descriptions are generated from the _TABLE declaration, with
+    # translation_key set to the table key; read those keys via the AST.
+    tree = ast.parse((PKG_DIR / "sensor.py").read_text())
+    table = next(
+        node.value
+        for node in tree.body
+        if isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and node.target.id == "_TABLE"
+    )
+    keys = [row.elts[0].value for row in table.elts]
     assert len(keys) == 10
+    assert len(set(keys)) == 10
     for rel in ("strings.json", "translations/en.json", "translations/nl.json"):
         data = json.loads((PKG_DIR / rel).read_text())
         assert set(data["entity"]["sensor"]) == set(keys), rel

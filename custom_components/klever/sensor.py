@@ -1,7 +1,14 @@
-# Versie: 0.1.2
-"""Sensoren voor de Klever-fiets."""
+"""Sensor entities for the Klever bike.
+
+The entity set is declared as a compact table and expanded into
+``SensorEntityDescription`` objects, so adding a measurement is a
+one-line change. Keys match the telemetry dict produced by the
+protocol layer and the translation keys in ``translations/``.
+"""
 
 from __future__ import annotations
+
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -25,112 +32,132 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
 from .coordinator import KleverCoordinator
 
-SENSORS: tuple[SensorEntityDescription, ...] = (
-    SensorEntityDescription(
-        key="assist",
-        translation_key="assist",
-        name="Assist",
-        icon="mdi:bike",
-        device_class=SensorDeviceClass.ENUM,
-        options=["off", "eco", "tour", "max", "unknown"],
+_MEASUREMENT = SensorStateClass.MEASUREMENT
+_TOTAL = SensorStateClass.TOTAL_INCREASING
+
+# key, display name, icon, extra description fields
+_TABLE: tuple[tuple[str, str, str, dict[str, Any]], ...] = (
+    (
+        "assist",
+        "Assist",
+        "mdi:bike",
+        {
+            "device_class": SensorDeviceClass.ENUM,
+            "options": ["off", "eco", "tour", "max", "unknown"],
+        },
     ),
-    SensorEntityDescription(
-        key="speed",
-        translation_key="speed",
-        name="Snelheid",
-        icon="mdi:speedometer",
-        device_class=SensorDeviceClass.SPEED,
-        native_unit_of_measurement=UnitOfSpeed.KILOMETERS_PER_HOUR,
-        state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=1,
+    (
+        "speed",
+        "Snelheid",
+        "mdi:speedometer",
+        {
+            "device_class": SensorDeviceClass.SPEED,
+            "native_unit_of_measurement": UnitOfSpeed.KILOMETERS_PER_HOUR,
+            "state_class": _MEASUREMENT,
+            "suggested_display_precision": 1,
+        },
     ),
-    SensorEntityDescription(
-        key="motor_temp",
-        translation_key="motor_temp",
-        name="Motortemperatuur",
-        icon="mdi:thermometer",
-        device_class=SensorDeviceClass.TEMPERATURE,
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        state_class=SensorStateClass.MEASUREMENT,
+    (
+        "motor_temp",
+        "Motortemperatuur",
+        "mdi:thermometer",
+        {
+            "device_class": SensorDeviceClass.TEMPERATURE,
+            "native_unit_of_measurement": UnitOfTemperature.CELSIUS,
+            "state_class": _MEASUREMENT,
+        },
     ),
-    SensorEntityDescription(
-        key="battery",
-        translation_key="battery",
-        name="Batterij",
-        icon="mdi:battery",
-        device_class=SensorDeviceClass.BATTERY,
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
+    (
+        "battery",
+        "Batterij",
+        "mdi:battery",
+        {
+            "device_class": SensorDeviceClass.BATTERY,
+            "native_unit_of_measurement": PERCENTAGE,
+            "state_class": _MEASUREMENT,
+        },
     ),
-    SensorEntityDescription(
-        key="recuperation",
-        translation_key="recuperation",
-        name="Recuperatie",
-        icon="mdi:battery-charging",
-        state_class=SensorStateClass.MEASUREMENT,
+    (
+        "recuperation",
+        "Recuperatie",
+        "mdi:battery-charging",
+        {"state_class": _MEASUREMENT},
     ),
-    SensorEntityDescription(
-        key="pedal_power",
-        translation_key="pedal_power",
-        name="Trapvermogen",
-        icon="mdi:lightning-bolt",
-        device_class=SensorDeviceClass.POWER,
-        native_unit_of_measurement=UnitOfPower.WATT,
-        state_class=SensorStateClass.MEASUREMENT,
+    (
+        "pedal_power",
+        "Trapvermogen",
+        "mdi:lightning-bolt",
+        {
+            "device_class": SensorDeviceClass.POWER,
+            "native_unit_of_measurement": UnitOfPower.WATT,
+            "state_class": _MEASUREMENT,
+        },
     ),
-    SensorEntityDescription(
-        key="cadence",
-        translation_key="cadence",
-        name="Cadans",
-        icon="mdi:rotate-right",
-        native_unit_of_measurement="rpm",
-        state_class=SensorStateClass.MEASUREMENT,
+    (
+        "cadence",
+        "Cadans",
+        "mdi:rotate-right",
+        {"native_unit_of_measurement": "rpm", "state_class": _MEASUREMENT},
     ),
-    SensorEntityDescription(
-        # Ritafstand: resets on a new trip, hence total_increasing so
-        # long-term statistics handle the resets correctly.
-        key="distance_km",
-        translation_key="distance_km",
-        name="Ritafstand",
-        icon="mdi:map-marker-distance",
-        device_class=SensorDeviceClass.DISTANCE,
-        native_unit_of_measurement=UnitOfLength.KILOMETERS,
-        state_class=SensorStateClass.TOTAL_INCREASING,
-        suggested_display_precision=2,
+    (
+        # Trip distance resets on a new trip; total_increasing lets
+        # long-term statistics handle those resets.
+        "distance_km",
+        "Ritafstand",
+        "mdi:map-marker-distance",
+        {
+            "device_class": SensorDeviceClass.DISTANCE,
+            "native_unit_of_measurement": UnitOfLength.KILOMETERS,
+            "state_class": _TOTAL,
+            "suggested_display_precision": 2,
+        },
     ),
-    SensorEntityDescription(
-        key="trip_time_s",
-        translation_key="trip_time_s",
-        name="Ritduur",
-        icon="mdi:timer-outline",
-        device_class=SensorDeviceClass.DURATION,
-        native_unit_of_measurement=UnitOfTime.SECONDS,
-        state_class=SensorStateClass.TOTAL_INCREASING,
+    (
+        "trip_time_s",
+        "Ritduur",
+        "mdi:timer-outline",
+        {
+            "device_class": SensorDeviceClass.DURATION,
+            "native_unit_of_measurement": UnitOfTime.SECONDS,
+            "state_class": _TOTAL,
+        },
     ),
-    SensorEntityDescription(
-        # Lifetime total accumulated by the integration (the bike only
-        # reports trip distance). Persisted across restarts; keeps its
-        # last value while the bike is disconnected.
-        key="total_distance_km",
-        translation_key="total_distance_km",
-        name="Afstand sinds installatie",
-        icon="mdi:counter",
-        device_class=SensorDeviceClass.DISTANCE,
-        native_unit_of_measurement=UnitOfLength.KILOMETERS,
-        state_class=SensorStateClass.TOTAL_INCREASING,
-        suggested_display_precision=1,
+    (
+        # Counted by the integration since installation (the bike only
+        # reports trip distance) and persisted across restarts.
+        "total_distance_km",
+        "Afstand sinds installatie",
+        "mdi:counter",
+        {
+            "device_class": SensorDeviceClass.DISTANCE,
+            "native_unit_of_measurement": UnitOfLength.KILOMETERS,
+            "state_class": _TOTAL,
+            "suggested_display_precision": 1,
+        },
     ),
 )
 
+SENSORS: tuple[SensorEntityDescription, ...] = tuple(
+    SensorEntityDescription(key=key, translation_key=key, name=name, icon=icon, **extra)
+    for key, name, icon, extra in _TABLE
+)
+
+# This sensor keeps its last known value while the bike is away.
+_ALWAYS_AVAILABLE = "total_distance_km"
+
 
 async def async_setup_entry(
-    _hass, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    _hass: Any, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator: KleverCoordinator = entry.runtime_data
-    async_add_entities(KleverSensor(coordinator, entry, desc) for desc in SENSORS)
+    async_add_entities(
+        KleverSensor(coordinator, entry, description) for description in SENSORS
+    )
 
 
 class KleverSensor(CoordinatorEntity[KleverCoordinator], SensorEntity):
+    """One telemetry value, read straight from the coordinator's data."""
+
     _attr_has_entity_name = True
 
     def __init__(
@@ -150,11 +177,10 @@ class KleverSensor(CoordinatorEntity[KleverCoordinator], SensorEntity):
 
     @property
     def available(self) -> bool:
-        # The persistent total stays available with its last known value.
-        if self.entity_description.key == "total_distance_km":
-            return self.coordinator.data.get("total_distance_km") is not None
+        if self.entity_description.key == _ALWAYS_AVAILABLE:
+            return self.coordinator.data.get(_ALWAYS_AVAILABLE) is not None
         return self.coordinator.bike.is_authenticated
 
     @property
-    def native_value(self):
+    def native_value(self) -> Any:
         return self.coordinator.data.get(self.entity_description.key)

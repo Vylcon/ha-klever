@@ -1,10 +1,13 @@
-# Versie: 0.1.2
-"""Klever BLE-protocol. Pure functies zonder Home Assistant-afhankelijkheden,
-dus ze zijn los te testen."""
+"""Encoding and decoding of Klever wire frames.
+
+Pure byte manipulation with no Home Assistant imports, so the whole module
+can be unit-tested in isolation. Frame layouts were determined by observing
+the bike's Bluetooth traffic; only the layout is reproduced here.
+"""
 
 from __future__ import annotations
 
-import re
+import struct
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
@@ -12,100 +15,117 @@ from .const import KEY0, NONCE0
 
 ASSIST_NAMES = ("off", "eco", "tour", "max")
 
-DATA_REQUEST = bytes([0xC9, 0x03, 0x00, 0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09])
-BIKE_INFO_REQUEST = bytes([0xC0, 0x01])
+# Requests we send to the bike.
+DATA_REQUEST = bytes((0xC9, 0x03, 0x00, 0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09))
+BIKE_INFO_REQUEST = bytes((0xC0, 0x01))
+
+_TOKEN_LENGTH = 15
+
+# Sanity ceilings for telemetry. A single corrupted frame must be dropped
+# as a whole instead of writing an absurd value into long-term statistics.
+_LIMITS = {
+    "speed": 120.0,
+    "motor_temp": 150,
+    "pedal_power": 3000,
+    "cadence": 250,
+    "distance_km": 10000.0,
+    "trip_time_s": 30 * 24 * 3600,
+}
+MAX_SPEED_KMH = _LIMITS["speed"]
+MAX_MOTOR_TEMP_C = _LIMITS["motor_temp"]
+MAX_PEDAL_POWER_W = _LIMITS["pedal_power"]
+MAX_CADENCE_RPM = _LIMITS["cadence"]
+MAX_TRIP_DISTANCE_KM = _LIMITS["distance_km"]
+MAX_TRIP_TIME_S = _LIMITS["trip_time_s"]
+
+# Telemetry payload after the D2 83 header, little-endian:
+# assist u8, speed u16 (0.1 km/h), motor temp u8, battery u8,
+# recuperation u16, pedal power u16, cadence u8,
+# trip distance u32 (1e-5 km), trip time u32 (s).
+_TELEMETRY = struct.Struct("<BHBBHHBII")
 
 
-def _validate_token(token: str) -> bytes:
-    """Return the token as ASCII bytes, rejecting anything but 15 digits.
-
-    The error message must never contain the token itself.
-    """
-    if not isinstance(token, str) or not re.fullmatch(r"[0-9]{15}", token):
+def _token_bytes(token: str) -> bytes:
+    """Validate the pairing token without ever echoing it in an error."""
+    if (
+        not isinstance(token, str)
+        or len(token) != _TOKEN_LENGTH
+        or not token.isascii()
+        or not token.isdigit()
+    ):
         raise ValueError("Pairing token must be exactly 15 digits")
     return token.encode("ascii")
 
 
 def encrypt_step(key: bytes, counter: int, data: bytes, nonce: bytes) -> bytes:
-    """AES-CTR-like step: keystream XOR data (as encryptStep in the sketch)."""
-    if (
-        not isinstance(counter, int)
-        or isinstance(counter, bool)
-        or not 0 <= counter <= 0xFFFFFFFF
-    ):
+    """XOR ``data`` with one AES keystream block (counter-mode style).
+
+    The counter block is the nonce with its last four bytes advanced by
+    ``counter``; encrypting that single block yields the keystream. The
+    operation is its own inverse.
+    """
+    if type(counter) is not int or not 0 <= counter <= 0xFFFFFFFF:
         raise ValueError("Counter must be a 32-bit non-negative integer")
-    if not all(isinstance(v, (bytes, bytearray)) for v in (key, nonce, data)):
+    if not all(isinstance(part, (bytes, bytearray)) for part in (key, nonce, data)):
         raise ValueError("Key, nonce and data must be bytes")
     if len(key) != 16 or len(nonce) != 16:
         raise ValueError("Key and nonce must be 16 bytes")
     if len(data) > 16:
-        # zip() below would silently truncate longer input.
         raise ValueError("Data must be at most 16 bytes")
-    base = int.from_bytes(nonce[12:16], "big")
-    block = nonce[:12] + ((base + counter) & 0xFFFFFFFF).to_bytes(4, "big")
-    # ECB on a single counter block = AES-CTR keystream (protocol).
-    encryptor = Cipher(algorithms.AES(key), modes.ECB()).encryptor()  # noqa: S305
+    tail = (int.from_bytes(nonce[12:], "big") + counter) & 0xFFFFFFFF
+    block = bytes(nonce[:12]) + tail.to_bytes(4, "big")
+    # One ECB block is exactly what the protocol specifies here.
+    encryptor = Cipher(algorithms.AES(bytes(key)), modes.ECB()).encryptor()  # noqa: S305
     keystream = encryptor.update(block) + encryptor.finalize()
-    return bytes(k ^ d for k, d in zip(keystream, data, strict=False))
+    return bytes(a ^ b for a, b in zip(keystream, data, strict=False))
 
 
 def build_start_auth(token: str) -> bytes:
-    return bytes([0xCF, 0x10]) + _validate_token(token)
+    """First handshake frame: header plus the token in clear."""
+    return b"\xcf\x10" + _token_bytes(token)
 
 
 def build_challenge_response(challenge: bytes, token: str) -> bytes:
+    """Answer the bike's challenge frame.
+
+    A session key is derived from the padded token, the challenge payload
+    is decrypted with it and the result is re-encrypted one counter step
+    later; that ciphertext is the proof the bike checks.
+    """
     if not isinstance(challenge, (bytes, bytearray)) or len(challenge) < 18:
         raise ValueError("Challenge te kort")
-    cipher0 = bytes(challenge[2:18])
-    padded = _validate_token(token).ljust(16, b"\x00")
-
-    key1 = encrypt_step(KEY0, 0, padded, NONCE0)
-    plain0 = encrypt_step(key1, 1, cipher0, NONCE0)
-    cipher1 = encrypt_step(key1, 2, plain0, NONCE0)
-    return bytes([0xD0, 0x11]) + cipher1
+    padded_token = _token_bytes(token).ljust(16, b"\x00")
+    session_key = encrypt_step(KEY0, 0, padded_token, NONCE0)
+    recovered = encrypt_step(session_key, 1, bytes(challenge[2:18]), NONCE0)
+    answer = encrypt_step(session_key, 2, recovered, NONCE0)
+    return b"\xd0\x11" + answer
 
 
-# Generous plausibility ceilings. A corrupt/glitch frame beyond these
-# is rejected whole: one bad frame must not poison long-term statistics
-# (a 6553 km/h spike or a huge trip distance would stick forever).
-MAX_SPEED_KMH = 120.0
-MAX_MOTOR_TEMP_C = 150
-MAX_PEDAL_POWER_W = 3000
-MAX_CADENCE_RPM = 250
-MAX_TRIP_DISTANCE_KM = 10000.0
-MAX_TRIP_TIME_S = 30 * 24 * 3600
-
-
-def parse_data(d: bytes) -> dict:
-    """Parset de payload na het D2 83-prefix. Little-endian, zoals in de sketch."""
-    if not isinstance(d, (bytes, bytearray)) or len(d) < 18:
+def parse_data(payload: bytes) -> dict:
+    """Decode one telemetry payload (the bytes after the D2 83 header)."""
+    if not isinstance(payload, (bytes, bytearray)) or len(payload) < _TELEMETRY.size:
         raise ValueError("Dataframe te kort of geen bytes")
-    assist = d[0]
-    data = {
+    assist, speed, temp, battery, recup, power, cadence, dist, trip = (
+        _TELEMETRY.unpack_from(payload)
+    )
+    values = {
         "assist": ASSIST_NAMES[assist] if assist < len(ASSIST_NAMES) else "unknown",
-        "speed": int.from_bytes(d[1:3], "little") / 10,
-        "motor_temp": d[3],
-        # Clamp: a glitch byte must not show 255% in HA / statistics.
-        "battery": min(d[4], 100),
-        "recuperation": int.from_bytes(d[5:7], "little"),
-        "pedal_power": int.from_bytes(d[7:9], "little"),
-        "cadence": d[9],
-        "distance_km": int.from_bytes(d[10:14], "little") / 100000,
-        "trip_time_s": int.from_bytes(d[14:18], "little"),
+        "speed": speed / 10,
+        "motor_temp": temp,
+        "battery": min(battery, 100),
+        "recuperation": recup,
+        "pedal_power": power,
+        "cadence": cadence,
+        "distance_km": dist / 100000,
+        "trip_time_s": trip,
     }
-    if (
-        data["speed"] > MAX_SPEED_KMH
-        or data["motor_temp"] > MAX_MOTOR_TEMP_C
-        or data["pedal_power"] > MAX_PEDAL_POWER_W
-        or data["cadence"] > MAX_CADENCE_RPM
-        or data["distance_km"] > MAX_TRIP_DISTANCE_KM
-        or data["trip_time_s"] > MAX_TRIP_TIME_S
-    ):
+    if any(values[field] > ceiling for field, ceiling in _LIMITS.items()):
         raise ValueError("Implausible data frame")
-    return data
+    return values
 
 
-def printable(b: bytes) -> str:
-    if not isinstance(b, (bytes, bytearray)):
+def printable(raw: bytes) -> str:
+    """Keep only printable ASCII, for model/serial strings from the bike."""
+    if not isinstance(raw, (bytes, bytearray)):
         return ""
-    return "".join(chr(c) for c in b if 32 <= c <= 126)
+    return bytes(byte for byte in raw if 32 <= byte <= 126).decode("ascii")

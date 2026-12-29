@@ -1,7 +1,8 @@
-# Versie: 0.1.2
-"""Binaire sensor: is de fiets verbonden en geauthenticeerd?"""
+"""Connectivity binary sensor: bike connected and authenticated."""
 
 from __future__ import annotations
+
+from typing import Any
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
@@ -17,13 +18,15 @@ from .coordinator import KleverCoordinator
 
 
 async def async_setup_entry(
-    _hass, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    _hass: Any, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator: KleverCoordinator = entry.runtime_data
     async_add_entities([KleverConnectedSensor(coordinator, entry)])
 
 
 class KleverConnectedSensor(CoordinatorEntity[KleverCoordinator], BinarySensorEntity):
+    """On exactly while an authenticated session with the bike is live."""
+
     _attr_has_entity_name = True
     _attr_name = "Verbonden"
     _attr_translation_key = "connected"

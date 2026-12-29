@@ -1,7 +1,7 @@
 # Klever e-bike for Home Assistant
 
 [![Validate](https://github.com/Vylcon/ha-klever/actions/workflows/validate.yml/badge.svg)](https://github.com/Vylcon/ha-klever/actions/workflows/validate.yml)
-![Version](https://img.shields.io/badge/version-0.3.15-blue)
+![Version](https://img.shields.io/badge/version-0.3.16-blue)
 ![HACS](https://img.shields.io/badge/HACS-custom%20repository-orange)
 
 **Live Klever data in Home Assistant — no manual MAC address, no token files.**
@@ -13,10 +13,12 @@ reconnects on its own whenever it is switched on and in Bluetooth range.
 > [!WARNING]
 > Unofficial integration, not made or supported by Klever. Use at your own risk.
 
-Based on the original work by
+The Bluetooth protocol was first reverse-engineered by
 [v12345vtm/MyKlever_Ebike_HomeAssistant_](https://github.com/v12345vtm/MyKlever_Ebike_HomeAssistant_)
-— thanks for reverse-engineering the protocol. This fork adds automatic
-Bluetooth discovery, automatic token pairing and HACS installation.
+— thanks for that groundwork. Since 0.3.16 the integration code in this
+repository is an independent implementation written for this project
+(automatic Bluetooth discovery, automatic token pairing and HACS
+installation included); no upstream source code is shipped.
 
 ## How it connects
 
