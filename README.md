@@ -120,13 +120,14 @@ logger:
 
 ## Dashboard & automation examples
 
-Entity IDs below assume the default device/entity names
-(`sensor.klever_e_bike_batterij`, `..._ritafstand`, `..._totale_afstand`,
-`binary_sensor.klever_e_bike_verbonden`); adjust if yours differ. Note: the
-distance sensor was renamed to "Distance since installation" /
-"Afstand sinds installatie" in v0.3.14 — existing installs keep the
-`..._totale_afstand` entity ID, new installs may get
-`..._afstand_sinds_installatie` instead.
+Entity IDs below assume the default device/entity names in an
+English Home Assistant install (`sensor.klever_e_bike_battery`,
+`..._trip_distance`, `..._total_distance`,
+`binary_sensor.klever_e_bike_connected`); adjust if yours differ. Note: the
+distance sensor was renamed to "Distance since installation" in v0.3.14.
+Existing entity IDs are unchanged, so installs from before that release keep
+`..._total_distance`; new installs may get
+`..._distance_since_installation` instead.
 
 Dashboard card:
 
@@ -134,7 +135,7 @@ Dashboard card:
 type: vertical-stack
 cards:
   - type: gauge
-    entity: sensor.klever_e_bike_batterij
+    entity: sensor.klever_e_bike_battery
     name: Klever battery
     min: 0
     max: 100
@@ -145,15 +146,15 @@ cards:
   - type: entities
     title: Klever e-bike
     entities:
-      - binary_sensor.klever_e_bike_verbonden
+      - binary_sensor.klever_e_bike_connected
       - sensor.klever_e_bike_assist
-      - sensor.klever_e_bike_snelheid
-      - sensor.klever_e_bike_ritafstand
-      - sensor.klever_e_bike_totale_afstand
+      - sensor.klever_e_bike_speed
+      - sensor.klever_e_bike_trip_distance
+      - sensor.klever_e_bike_total_distance
   - type: statistics-graph
     title: Distance per day
     entities:
-      - sensor.klever_e_bike_totale_afstand
+      - sensor.klever_e_bike_total_distance
     stat_types:
       - change
     period: day
@@ -165,10 +166,10 @@ Daily/weekly kilometres via a utility meter on the total:
 ```yaml
 utility_meter:
   klever_km_today:
-    source: sensor.klever_e_bike_totale_afstand
+    source: sensor.klever_e_bike_total_distance
     cycle: daily
   klever_km_this_week:
-    source: sensor.klever_e_bike_totale_afstand
+    source: sensor.klever_e_bike_total_distance
     cycle: weekly
 ```
 
@@ -179,13 +180,13 @@ automation:
   - alias: "Klever battery low"
     trigger:
       - platform: numeric_state
-        entity_id: sensor.klever_e_bike_batterij
+        entity_id: sensor.klever_e_bike_battery
         below: 25
     action:
       - service: notify.mobile_app_your_phone
         data:
           title: "Klever battery low"
-          message: "Battery at {{ states('sensor.klever_e_bike_batterij') }}% — time to charge."
+          message: "Battery at {{ states('sensor.klever_e_bike_battery') }}% — time to charge."
 ```
 
 Charged notification (fires once when the battery reaches 95%+ while connected):
@@ -195,17 +196,17 @@ automation:
   - alias: "Klever charged"
     trigger:
       - platform: numeric_state
-        entity_id: sensor.klever_e_bike_batterij
+        entity_id: sensor.klever_e_bike_battery
         above: 94
     condition:
       - condition: state
-        entity_id: binary_sensor.klever_e_bike_verbonden
+        entity_id: binary_sensor.klever_e_bike_connected
         state: "on"
     action:
       - service: notify.mobile_app_your_phone
         data:
           title: "Klever charged"
-          message: "Battery at {{ states('sensor.klever_e_bike_batterij') }}%."
+          message: "Battery at {{ states('sensor.klever_e_bike_battery') }}%."
 ```
 
 Trip logbook entry when a ride ends (speed at 0 for 5 minutes while still
@@ -216,25 +217,25 @@ automation:
   - alias: "Klever trip logbook"
     trigger:
       - platform: numeric_state
-        entity_id: sensor.klever_e_bike_snelheid
+        entity_id: sensor.klever_e_bike_speed
         below: 0.1
         for: "00:05:00"
     condition:
       - condition: state
-        entity_id: binary_sensor.klever_e_bike_verbonden
+        entity_id: binary_sensor.klever_e_bike_connected
         state: "on"
       - condition: numeric_state
-        entity_id: sensor.klever_e_bike_ritafstand
+        entity_id: sensor.klever_e_bike_trip_distance
         above: 0.5
     action:
       - service: logbook.log
         data:
           name: "Klever trip"
-          entity_id: sensor.klever_e_bike_ritafstand
+          entity_id: sensor.klever_e_bike_trip_distance
           message: >
-            Trip finished: {{ states('sensor.klever_e_bike_ritafstand') }} km,
-            battery {{ states('sensor.klever_e_bike_batterij') }}%,
-            total {{ states('sensor.klever_e_bike_totale_afstand') }} km.
+            Trip finished: {{ states('sensor.klever_e_bike_trip_distance') }} km,
+            battery {{ states('sensor.klever_e_bike_battery') }}%,
+            total {{ states('sensor.klever_e_bike_total_distance') }} km.
 ```
 
 ### More ideas: range, theft alarm, maintenance, smart charging & more
@@ -265,10 +266,10 @@ template:
         device_class: distance
         icon: mdi:map-marker-distance
         availability: >
-          {{ states('sensor.klever_e_bike_batterij') | is_number }}
+          {{ states('sensor.klever_e_bike_battery') | is_number }}
         state: >
           {% set full_range_km = 60 %}
-          {% set battery = states('sensor.klever_e_bike_batterij') | float(0) %}
+          {% set battery = states('sensor.klever_e_bike_battery') | float(0) %}
           {% set temp = state_attr('weather.home', 'temperature') | float(15) %}
           {% set cold_factor = 0.85 if temp < 5 else 1.0 %}
           {{ (full_range_km * battery / 100 * cold_factor) | round(0) }}
@@ -293,7 +294,7 @@ automation:
           title: "Klever range low"
           message: >
             Estimated range {{ states('sensor.klever_estimated_range') }} km,
-            battery {{ states('sensor.klever_e_bike_batterij') }}%.
+            battery {{ states('sensor.klever_e_bike_battery') }}%.
 ```
 
 #### Theft / movement alarm
@@ -308,10 +309,10 @@ automation:
   - alias: "Klever movement alarm"
     trigger:
       - platform: state
-        entity_id: binary_sensor.klever_e_bike_verbonden
+        entity_id: binary_sensor.klever_e_bike_connected
         to: "on"
       - platform: numeric_state
-        entity_id: sensor.klever_e_bike_snelheid
+        entity_id: sensor.klever_e_bike_speed
         above: 3
     condition:
       - condition: or
@@ -358,7 +359,7 @@ template:
         device_class: distance
         icon: mdi:wrench
         state: >
-          {{ (states('sensor.klever_e_bike_totale_afstand') | float(0)
+          {{ (states('sensor.klever_e_bike_total_distance') | float(0)
               - states('input_number.klever_last_service_km') | float(0))
              | round(1) }}
 
@@ -388,7 +389,7 @@ tap_action:
   service: input_number.set_value
   service_data:
     entity_id: input_number.klever_last_service_km
-    value: "{{ states('sensor.klever_e_bike_totale_afstand') | float(0) }}"
+    value: "{{ states('sensor.klever_e_bike_total_distance') | float(0) }}"
 ```
 
 #### Smart charging (solar surplus / cheap tariff)
@@ -410,7 +411,7 @@ automation:
         below: 0.15
     condition:
       - condition: numeric_state
-        entity_id: sensor.klever_e_bike_batterij
+        entity_id: sensor.klever_e_bike_battery
         below: 80
     action:
       - service: switch.turn_on
@@ -420,7 +421,7 @@ automation:
   - alias: "Klever smart charge stop at 80%"
     trigger:
       - platform: numeric_state
-        entity_id: sensor.klever_e_bike_batterij
+        entity_id: sensor.klever_e_bike_battery
         above: 79
     action:
       - service: switch.turn_off
@@ -437,21 +438,21 @@ automation:
   - alias: "Klever homecoming"
     trigger:
       - platform: state
-        entity_id: binary_sensor.klever_e_bike_verbonden
+        entity_id: binary_sensor.klever_e_bike_connected
         to: "on"
         for: "00:01:00"
     condition:
       - condition: numeric_state
-        entity_id: sensor.klever_e_bike_ritafstand
+        entity_id: sensor.klever_e_bike_trip_distance
         above: 1
     action:
       - service: notify.mobile_app_your_phone
         data:
           title: "Klever home"
           message: >
-            Trip {{ states('sensor.klever_e_bike_ritafstand') }} km,
-            battery {{ states('sensor.klever_e_bike_batterij') }}%.
-            {{ 'Plug in the charger.' if states('sensor.klever_e_bike_batterij') | float(100) < 40 else '' }}
+            Trip {{ states('sensor.klever_e_bike_trip_distance') }} km,
+            battery {{ states('sensor.klever_e_bike_battery') }}%.
+            {{ 'Plug in the charger.' if states('sensor.klever_e_bike_battery') | float(100) < 40 else '' }}
 ```
 
 #### Garage light on arrival
@@ -461,7 +462,7 @@ automation:
   - alias: "Garage light when Klever arrives"
     trigger:
       - platform: state
-        entity_id: binary_sensor.klever_e_bike_verbonden
+        entity_id: binary_sensor.klever_e_bike_connected
         to: "on"
     condition:
       - condition: sun
@@ -488,7 +489,7 @@ visible on a dashboard:
 type: statistics-graph
 title: Klever battery (daily min/max)
 entities:
-  - sensor.klever_e_bike_batterij
+  - sensor.klever_e_bike_battery
 stat_types:
   - min
   - max
@@ -512,11 +513,11 @@ template:
         unit_of_measurement: "%"
         icon: mdi:leaf
         availability: >
-          {{ is_state('binary_sensor.klever_e_bike_verbonden', 'on') }}
+          {{ is_state('binary_sensor.klever_e_bike_connected', 'on') }}
         state: >
           {% set assist = states('sensor.klever_e_bike_assist') %}
           {% set base = {'off': 100, 'eco': 90, 'tour': 65, 'max': 35}.get(assist, 50) %}
-          {% set pedal = states('sensor.klever_e_bike_trapvermogen') | float(0) %}
+          {% set pedal = states('sensor.klever_e_bike_pedal_power') | float(0) %}
           {% set bonus = [pedal / 20, 10] | min %}
           {{ [base + bonus, 100] | min | round(0) }}
 ```
@@ -545,23 +546,23 @@ automation:
       - condition: or
         conditions:
           - condition: numeric_state
-            entity_id: sensor.klever_e_bike_batterij
+            entity_id: sensor.klever_e_bike_battery
             above: 70
           - condition: numeric_state
-            entity_id: sensor.klever_e_bike_batterij
+            entity_id: sensor.klever_e_bike_battery
             below: 50
     action:
       - service: notify.mobile_app_your_phone
         data:
           title: "Klever storage battery"
           message: >
-            Battery at {{ states('sensor.klever_e_bike_batterij') }}% in
+            Battery at {{ states('sensor.klever_e_bike_battery') }}% in
             vacation mode — aim for around 60%.
 
   - alias: "Klever storage charge stop at 60%"
     trigger:
       - platform: numeric_state
-        entity_id: sensor.klever_e_bike_batterij
+        entity_id: sensor.klever_e_bike_battery
         above: 59
     condition:
       - condition: state
@@ -617,3 +618,4 @@ entities:
 ## Development
 
 See [CHANGELOG.md](CHANGELOG.md) for version history.
+
