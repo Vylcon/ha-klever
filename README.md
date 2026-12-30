@@ -1,7 +1,7 @@
 # Klever e-bike for Home Assistant
 
 [![Validate](https://github.com/Vylcon/ha-klever/actions/workflows/validate.yml/badge.svg)](https://github.com/Vylcon/ha-klever/actions/workflows/validate.yml)
-![Version](https://img.shields.io/badge/version-0.3.18-blue)
+![Version](https://img.shields.io/badge/version-0.3.19-blue)
 ![HACS](https://img.shields.io/badge/HACS-custom%20repository-orange)
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Vylcon&repository=ha-klever&category=integration)
