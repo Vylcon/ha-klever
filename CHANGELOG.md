@@ -1,8 +1,18 @@
 # Changelog
 
-**Current version:** 0.3.18
+**Current version:** 0.3.19
 
 Release history for this repository, newest first. Versions follow semantic versioning.
+
+## [0.3.19] - 2026-12-30
+
+### Fixed
+- README examples now use the English entity IDs that an English
+  Home Assistant installation creates (`sensor.klever_e_bike_battery`,
+  `..._trip_distance`, `..._total_distance`, `..._speed`,
+  `..._pedal_power`, `binary_sensor..._connected`) instead of the
+  Dutch ones, so the dashboard and automation snippets paste
+  unchanged. Documentation only, no code changes.
 
 ## [0.3.18] - 2026-12-29
 
